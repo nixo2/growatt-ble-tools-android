@@ -214,7 +214,6 @@ Roadmap items are planned or proposed, not guaranteed release commitments.
 
 ## Related projects and acknowledgements
 
-- [Growatt NOAH BLE Watchdog / Python Tools](https://github.com/nixo2/growatt-noah-ble-watchdog) — companion desktop and command-line tools for BLE monitoring, recovery and register diagnostics.
 - [growatt_noah_ble by meiser79](https://github.com/meiser79) — important foundations for the Growatt BLE protocol implementation. Many thanks for the original work and for making it available to the community.
 
 - [longsleep](https://github.com/longsleep) — the Heliobind and Heliobridge projects are additional sources of inspiration for local Growatt integration and the continued development of NEXA support. Many thanks for sharing this work with the community.
