@@ -1,0 +1,74 @@
+# Ergänzende Informationen für die NOAH BLE TUI
+# Format: [Registertyp:Registernummer], danach beliebiger mehrzeiliger Text.
+# Quelle: Growatt NEXA/NOAH MQTT Wire Protocol, Appendix A.1/A.2 (15.11.2026).
+# Hinweis: Die Quelle untersucht primär NEXA 2000. Nicht alle Bitzuordnungen
+# sind am NOAH verifiziert. [V] = beobachtet und bestätigt,
+# [O] = beobachtet, [F] = aus Hersteller-Firmware, [I] = abgeleitet.
+
+[I:2]
+Interne Fehler (internal_faults), 16-Bit-Bitmaske.
+0 = kein gesetztes Fehlerbit.
+Bit 0 (0x0001): vom Master erzwungener Inverterfehler [I]
+Bit 1 (0x0002): vom Master erzwungener SP-Fehler [I]
+Bit 2 (0x0004): DC-Busspannung zu hoch [I]
+Bit 3 (0x0008): DC-Busspannung zu hoch [I]
+Bit 8 (0x0100): Netzimpedanzverlust [I]
+Bit 11 (0x0800): Fehlerstrom zu hoch [I]
+Bit 12–14: Netzspannungsfehler je Phase [I]
+Bit 15 (0x8000): Netzfrequenzfehler [I]
+Achtung: Sämtliche Einzelbit-Bedeutungen sind nur abgeleitet und nicht bestätigt.
+
+[I:3]
+Netzfehler (grid_faults), 16-Bit-Bitmaske.
+0 = kein gesetztes Fehlerbit.
+Bit 0 (0x0001): Relaisfehler [I]
+Bit 1 (0x0002): Fehlerstrom-Schutzeinrichtung beschädigt [I]
+Bit 2 (0x0004): Netzspannung zu niedrig [V]
+Bit 3 (0x0008): Netzspannung zu hoch [I]
+Bit 4–7: Netzspannungsfehler weiterer Phasen [I]
+Bit 8–9: Wechselrichter-Überstrom [I]
+Bit 10 (0x0400): DC-Einspeisung zu hoch [I]
+Bit 12–14: Effektivwert-Überstrom je Phase [I]
+Bit 15 (0x8000): Netz nicht vorhanden [I]
+Nur Bit 2 wurde im untersuchten Gerät bei Netzeinbruch bestätigt.
+Die übrigen Zuordnungen sind unbestätigte Ableitungen.
+
+[I:4]
+Ausgangsfehler (output_faults), 16-Bit-Bitmaske.
+0 = kein gesetztes Fehlerbit.
+Bit 0 (0x0001): Netzfrequenz zu niedrig [I]
+Bit 1 (0x0002): Netzfrequenz zu hoch [I]
+Bit 2 (0x0004): Netzspannungs-Unsymmetrie [I]
+Bit 3 (0x0008): AC-Phasenregelkreis-Fehler (PLL) [I]
+Bit 4 (0x0010): Überlast [I]
+Bit 8–9: Inselnetz-Ausgangsspannung weiterer Phasen ausgefallen [I]
+Bit 10 (0x0400): Inselnetz-Ausgangsspannung ausgefallen [V]
+Nur Bit 10 wurde beim Abschalten des Ausgangs durch Überlast bestätigt.
+Die übrigen Zuordnungen sind unbestätigte Ableitungen.
+
+[I:14]
+Akkuheizung (battery_heater_state), Bitmaske der aktiven Heizrelais.
+Bit 0 (0x0001): Heizung von Akkupack 1 aktiv [O]
+Bit 1 (0x0002): Heizung von Akkupack 2 aktiv [F]
+Bit 2 (0x0004): Heizung von Akkupack 3 aktiv [F]
+Bit 3 (0x0008): Heizung von Akkupack 4 aktiv [F]
+0 = kein Heizrelais eingeschaltet.
+Ein gesetztes Bit bedeutet, dass das Heizrelais geschlossen ist,
+nicht lediglich, dass Heizbedarf besteht. Bit 0 wurde beobachtet.
+Die übrigen Pack-Bits stammen aus der Firmwareanalyse.
+
+[I:15]
+Akkupack-Schutzfehler (battery_faults), Bitmaske.
+Bit 0 (0x0001): Schutzfehler in Akkupack 1 [F]
+Bit 1 (0x0002): Schutzfehler in Akkupack 2 [F]
+Bit 2 (0x0004): Schutzfehler in Akkupack 3 [F]
+Bit 3 (0x0008): Schutzfehler in Akkupack 4 [F]
+Bit 4–8: Schutzfehler in weiteren Packs 5–9 [F]
+0 = kein gemeldeter Schutzfehler.
+Mögliche Ursachen: Zell-/Pack-Unterspannung oder -Überspannung,
+Übertemperatur beim Laden/Entladen, Überstrom oder Kurzschluss.
+Das Register verrät NICHT, welche dieser Ursachen vorliegt.
+Normale Kälte-Sperren beim Laden/Entladen und Zell-Ungleichgewicht
+setzen dieses Fehlerwort laut Analyse nicht.
+Die Bitzuordnung stammt aus der Firmware; im Mitschnitt blieb
+Register 15 stets 0, einzelne Fehlerbits wurden nicht beobachtet.
