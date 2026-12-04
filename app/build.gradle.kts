@@ -31,8 +31,8 @@ android {
         applicationId = "io.github.nixo2.growattbletools"
         minSdk = 31
         targetSdk = 37
-        versionCode = 43
-        versionName = "0.9.9"
+        versionCode = 44
+        versionName = "1.0"
 
         buildConfigField("String", "GROWATT_AES_KEY", protocolConstant("GROWATT_AES_KEY", 16))
         buildConfigField("String", "GROWATT_AES_IV", protocolConstant("GROWATT_AES_IV", 16))

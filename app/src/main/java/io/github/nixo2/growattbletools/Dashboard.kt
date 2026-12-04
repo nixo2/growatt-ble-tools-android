@@ -31,9 +31,8 @@ internal fun Dashboard(snapshot: DashboardReader.Snapshot?, lastDuration: Long?,
         }
         item {
             Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
-                Text("Gesamt-SOC", style=MaterialTheme.typography.titleMedium)
-                Text(value(13,"%"), style=MaterialTheme.typography.headlineLarge)
-                w[13]?.let { LinearProgressIndicator(progress={it.coerceIn(0,100)/100f},modifier=Modifier.fillMaxWidth()) }
+                BatteryIndicators(w)
+                HorizontalDivider()
                 Text("Modus: " + when(w[8]) { 0->"Load First"; 1->"Battery First"; 2->"Smart Self-Use"; null->"—"; else->w[8].toString() })
                 Text("Akku-Status: " + when(w[10]) { 0->"Idle"; 1->"Laden"; 2->"Entladen"; null->"—"; else->w[10].toString() })
                 Text("Ladegrenze: ${value(90,"%") } · Entladegrenze: ${value(91,"%")}")
@@ -60,16 +59,6 @@ internal fun Dashboard(snapshot: DashboardReader.Snapshot?, lastDuration: Long?,
                 val min = w[100]
                 val max = w[99]
                 DashboardValueRow("Differenz", if (min != null && max != null && min > 0 && max >= min) "${max - min} mV" else "—")
-            } }
-        }
-        items((w[12] ?: 0).coerceIn(0,4)) { i ->
-            val soc=w[29+12*i]; val temp=w[30+12*i]; val heat=w[14]?.let { it and (1 shl i)!=0 }
-            Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(6.dp)) {
-                Text("Akku ${i+1}",style=MaterialTheme.typography.titleMedium)
-                Text(soc?.let { "$it %" } ?: "—")
-                if(soc!=null) LinearProgressIndicator(progress={soc.coerceIn(0,100)/100f},modifier=Modifier.fillMaxWidth())
-                Text("Temperatur: " + (temp?.takeIf { it!=0 }?.let { "%.1f °C".format(it/10.0-273.1) } ?: "—"))
-                Text("Heizung: " + when(heat) { true->"● Aktiv"; false->"○ Aus"; null->"—" },color=if(heat==true) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.onSurface)
             } }
         }
         item { Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {

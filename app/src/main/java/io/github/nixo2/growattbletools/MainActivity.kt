@@ -862,6 +862,8 @@ class MainActivity : ComponentActivity() {
                     getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Growatt Register", device.name + "\n" + device.address + "\n" + registerRows.joinToString("\n\n")))
                 }) { Text("Registerwerte kopieren") }
                 val definitions = registerReader?.entries.orEmpty()
+                val infoProfile = DeviceProfile.suffix(deviceType)
+                val registerInfo = remember(infoProfile) { loadRegisterInfo(this@MainActivity, infoProfile) }
                 // Keep original entry indices for block refresh and stable list keys.
                 val segments = remember(definitions) {
                     val result = mutableListOf<List<Int>>()
@@ -905,7 +907,7 @@ class MainActivity : ComponentActivity() {
                                         ) {
                                             Column(Modifier.padding(horizontal = 12.dp, vertical = 8.dp), verticalArrangement = Arrangement.spacedBy(3.dp)) {
                                                 val lines = row?.lines().orEmpty()
-                                                Text(lines.firstOrNull() ?: "${entry.type}:${entry.address}  ${entry.label}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                                RegisterInfoHeading(lines.firstOrNull() ?: "${entry.type}:${entry.address}  ${entry.label}", registerInfoFor(entry, registerInfo))
                                                 val value = lines.getOrNull(1) ?: "— Nicht gelesen"
                                                 val devices = if (entry.type == "C" && entry.ids == listOf(122)) parseAccessories(value) else null
                                                 if (devices != null) {

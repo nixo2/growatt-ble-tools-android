@@ -9,6 +9,7 @@ Register|Bezeichnung|Faktor|Einheit|Registertyp
 101|Zyklen|1||I
 102|SOH|1||I
 2,3,4|Fehler Intern, Netz, Output|1 NOHEX||I
+15|Fehler Akkupack|1 NOHEX||I
 13|SOC Total|1|%|I
 29,41,53,65|SOC Bat.1-4|1 NOHEX|%|I
 6|Smart-Meter verbunden|1|0 Nein, 1 Ja|I
