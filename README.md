@@ -64,8 +64,14 @@ The existing screenshots illustrate the core interface; the NEXA dashboard and o
 
 <p align="center">
   <img src="screenshots/dashboard.png" width="30%" alt="Dashboard">
+  <img src="screenshots/dashboard2.png" width="30%" alt="Dashboard">
+  <img src="screenshots/dashboard3.png" width="30%" alt="Dashboard">
+</p>
+
+<p align="center">
   <img src="screenshots/timeslots.png" width="30%" alt="Timeslots">
   <img src="screenshots/limits.png" width="30%" alt="Operating Parameters">
+  <img src="screenshots/params.png" width="30%" alt="Operating Parameters">
 </p>
 
 <p align="center">
