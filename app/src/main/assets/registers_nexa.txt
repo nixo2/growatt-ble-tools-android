@@ -35,6 +35,7 @@ Register|Bezeichnung|Faktor|Einheit|Registertyp
 110|Off-Grid Strom|*0.01 -300|A|I
 111|Off-Grid Leistung|*0.1 -3000|W|I
 112|Akku Spannung|0.1|V|I
+114|Inverter Bus-Spannung|0.1|V|I
 118|Akku Strom|*0.1 -3000|A|I
 
 **Netzparameter**
