@@ -139,8 +139,8 @@ ssid = MyWiFi
 password = MyWiFiPassword
 
 [MQTT]
-host = 192.168.2.10
-port = 1883
+host = 192.168.2.100
+port = 7006
 ```
 
 Use your own values. Imported credentials are not automatically transferred to a device. Saving credentials locally is separate from applying device configuration.
