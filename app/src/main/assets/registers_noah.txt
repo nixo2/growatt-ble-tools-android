@@ -48,6 +48,7 @@ Register|Bezeichnung|Faktor|Einheit|Registertyp
 256|Slot1 Betriebsart|1|0 Load First, 1 Battery First, 2 Smart Self-Use|H
 257|Slot1 Ausgangsleistung|1|W|H
 258|Slot1 Aktiviert|1|0 Aus, 1 Ein|H
+45-50|Systemzeit|DATETIME||H
 **LEER**
 **---**
 **Datalogger**

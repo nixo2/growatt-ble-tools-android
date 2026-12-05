@@ -70,6 +70,7 @@ Register|Bezeichnung|Faktor|Einheit|Registertyp
 256|Slot1 Betriebsart|1|0 Load First, 1 Battery First, 2 Smart Self-Use|H
 257|Slot1 Ausgangsleistung|1|W|H
 258|Slot1 Aktiviert|1|0 Aus, 1 Ein|H
+45-50|Systemzeit|DATETIME||H
 **LEER**
 **---**
 **Datalogger**
@@ -110,6 +111,7 @@ Register|Bezeichnung|Faktor|Einheit|Registertyp
 101|Zyklen
 102|SOH
 2,3,4|Fehler Intern, Netz, Output
+15|Fehler Akkupack
 13|SOC Total
 29,41,53,65|SOC Bat.1-4
 6|Smart-Meter verbunden
@@ -161,6 +163,7 @@ Register|Bezeichnung|Faktor|Einheit|Registertyp
 101|Zyklen
 102|SOH
 2,3,4|Fehler Intern, Netz, Output
+15|Fehler Akkupack
 13|SOC Total
 29,41,53,65|SOC Bat.1-4
 6|Smart-Meter verbunden

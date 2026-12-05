@@ -69,7 +69,7 @@ internal object GrowattProtocol {
         return frame(0x17, serial + u16(8) + req + byteArrayOf(c.toByte(), (c shr 8).toByte()))
     }
     fun writeSlot(start: Int, values: List<Int>): ByteArray {
-        require(values.size in 1..5 && values.all { it in 0..65535 })
+        require(values.size in 1..6 && values.all { it in 0..65535 })
         val req = byteArrayOf(1,16) + u16(start) + u16(values.size) + byteArrayOf((2*values.size).toByte()) + values.fold(byteArrayOf()) { a,v -> a + u16(v) }
         val c = crc(req)
         return frame(0x17, serial + u16(req.size+2) + req + byteArrayOf(c.toByte(), (c shr 8).toByte()))

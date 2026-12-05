@@ -18,6 +18,8 @@ internal class RegisterReader(context: Context, private val connection: BleConne
             }
         }.toList()
     }
+    var clockSample: ClockSample? = null
+        private set
     private val words = mutableMapOf<Pair<String,Int>,Int>()
     private val config = mutableMapOf<Int,ByteArray>()
     private data class Task(val type: String,val start:Int,val count:Int)
@@ -25,7 +27,7 @@ internal class RegisterReader(context: Context, private val connection: BleConne
     fun block(marker: Int): List<Entry> = entries.drop(marker + 1).takeWhile { it.ids.isNotEmpty() }
     fun readBlock(marker: Int?, update: (List<String>) -> Unit, finished: () -> Unit) {
         val selected = if (marker == null) entries else block(marker)
-        if (marker == null) { words.clear(); config.clear() }
+        if (marker == null) { words.clear(); config.clear(); clockSample = null }
         val wanted = mutableMapOf("I" to sortedSetOf<Int>(),"H" to sortedSetOf<Int>())
         val cs = linkedSetOf<Int>()
         for(e in selected) when(e.type) {
@@ -37,6 +39,7 @@ internal class RegisterReader(context: Context, private val connection: BleConne
             wanted.forEach { (type, ids) -> ids.forEach { words.remove(type to it) } }
             cs.forEach { config.remove(it) }
         }
+        if (wanted.getValue("H").any { it in 45..50 }) clockSample = null
         val tasks = ArrayDeque<Task>()
         for(start in listOf(0,16,32,48,64,80,96,108)) if(wanted.getValue("I").any { it in start until start+16 }) tasks.add(Task("I",start,16))
         for(type in listOf("I","H")) {
@@ -52,7 +55,7 @@ internal class RegisterReader(context: Context, private val connection: BleConne
             val kind=if(t.type=="I") 4 else 3
             connection.readRegister(if(t.type=="C") GrowattProtocol.query(listOf(t.start)) else GrowattProtocol.modbus(kind,t.start,t.count),if(t.type=="C") 0x19 else 0x17) { r ->
                 if(t.type=="C") { if(r.status==0) r.values[t.start]?.let { config[t.start]=it } }
-                else try { GrowattProtocol.words(r.data,kind,t.count).forEachIndexed { i,v -> words[t.type to t.start+i]=v } } catch(_:Exception) {
+                else try { GrowattProtocol.words(r.data,kind,t.count).forEachIndexed { i,v -> words[t.type to t.start+i]=v }; if (t.type == "H" && t.start <= 45 && t.start+t.count > 50) clockSample = runCatching { ClockSample(decodeDateTime((45..50).map { words.getValue("H" to it) }), java.time.LocalDateTime.now()) }.getOrNull() } catch(_:Exception) {
                     if(t.count>1) wanted.getValue(t.type).filter { it in t.start until t.start+t.count && (t.type to it) !in words }.reversed().forEach { tasks.addFirst(Task(t.type,it,1)) }
                 }
                 next()
@@ -72,6 +75,15 @@ internal class RegisterReader(context: Context, private val connection: BleConne
         ids.forEach { words.remove("H" to it) }
         values.forEach { (id,value) -> words["H" to id] = value }
         if (updateOffGrid) { words.remove("I" to 18); offGrid?.let { words["I" to 18] = it } }
+        return render()
+    }
+    fun updateSystemClock(sample: ClockSample?): List<String> {
+        clockSample = sample
+        (45..50).forEach { words.remove("H" to it) }
+        sample?.device?.let { time ->
+            listOf(time.year - 2000, time.monthValue, time.dayOfMonth, time.hour, time.minute, time.second)
+                .forEachIndexed { index, value -> words["H" to (45 + index)] = value }
+        }
         return render()
     }
     fun firmware(): String? {
@@ -105,6 +117,7 @@ internal class RegisterReader(context: Context, private val connection: BleConne
                 mixed -> { val m=Regex("Comb((?:HB|LB)+)\\+ASCIIstrip\\(([^)]*)\\)").matchEntire(f) ?: error("Comb"); val selectors=Regex("HB|LB").findAll(m.groupValues[1]).map { it.value }.toList(); var i=0; val out=mutableListOf<Int>(); for(v in w) { if(selectors[i]=="HB") { out.add(v shr 8); i++; if(i<selectors.size && selectors[i]=="LB") {out.add(v and 255);i++} } else {out.add(v and 255);i++} }; out.joinToString(""){"$it${e.unit}"}+c[0]!!.toString(Charsets.US_ASCII).replace(m.groupValues[2],"") }
                 e.type=="C" -> c.filterNotNull().joinToString(", ") { v -> val text=v.toString(Charsets.UTF_8).trim('\u0000'); when(f) { "MAC" -> text.split('&').mapNotNull { it.trim().toLongOrNull() }.filter { it in 1 until (1L shl 48) }.distinct().joinToString(" & ") { n -> (5 downTo 0).joinToString(":") { "%02X".format((n shr (8*it)) and 255) } }.ifEmpty { "Keine Suchergebnisse" }; "RAWHEX" -> GrowattProtocol.hex(v); else -> legend(text,e.unit) } }
                 f=="ASCII" -> bytes.toString(Charsets.US_ASCII).trimEnd('\u0000')
+                f.equals("DATETIME", ignoreCase = true) -> { require(e.ids.zipWithNext().all { (a,b) -> b == a+1 }); decodeDateTime(w).format(deviceTimeFormat) }
                 f=="TIME" -> { val h=w[0] shr 8; val m=w[0] and 255; require(h<24 && m<60); "%02d:%02d Uhr".format(h,m) }
                 f=="HEX" -> GrowattProtocol.hex(bytes)
                 f.startsWith("bit") -> { val (a,z)=f.removePrefix("bit").split('-').map { it.toInt() }; (if(a<=z) a..z else a downTo z).joinToString("") { ((w[0] shr it) and 1).toString() }+" "+e.unit }

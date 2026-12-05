@@ -9,6 +9,8 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import io.github.nixo2.growattbletools.ble.ClockSample
+import io.github.nixo2.growattbletools.ble.deviceTimeFormat
 
 private val modes = listOf("Load First", "Battery First", "Smart Self-Use")
 private fun clock(v: Int) = "%02d:%02d".format(v shr 8,v and 255)
@@ -18,7 +20,8 @@ private fun parseClock(s: String): Int? {
     return if(h in 0..23 && min in 0..59) (h shl 8) or min else null
 }
 @Composable
-internal fun TimeslotScreen(number: Int, values: List<Int>?, busy: Boolean, message: String, select: (Int)->Unit, write: (List<Int>)->Unit, modifier: Modifier = Modifier, scrollState: ScrollState = rememberScrollState()) {
+internal fun TimeslotScreen(number: Int, values: List<Int>?, busy: Boolean, message: String, select: (Int)->Unit, write: (List<Int>)->Unit, modifier: Modifier = Modifier, scrollState: ScrollState = rememberScrollState(), systemClock: ClockSample? = null, syncClock: () -> Unit = {}) {
+    var confirmClock by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var edit by remember(number) { mutableStateOf(false) }
     var confirmDelete by remember(number) { mutableStateOf(false) }
@@ -43,7 +46,19 @@ internal fun TimeslotScreen(number: Int, values: List<Int>?, busy: Boolean, mess
                 }
             }
         }
+        HorizontalDivider()
+        Button(onClick = { confirmClock = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text("Systemzeit")
+                Text(systemClock?.device?.format(deviceTimeFormat) ?: "Nicht gelesen")
+            }
+        }
+        Text(systemClock?.let { "Abweichung zur Smartphone-Uhr: %+d Sek. (bei Abfrage)".format(it.offsetSeconds) } ?: "Abweichung: –")
     }
+    if (confirmClock) AlertDialog(onDismissRequest = { confirmClock = false }, title = { Text("Systemzeit synchronisieren?") },
+        text = { Text("Die lokale Smartphone-Zeit wird in H45–H50 geschrieben und anschließend zurückgelesen.") },
+        confirmButton = { Button(enabled = !busy, onClick = { confirmClock = false; syncClock() }) { Text("Synchronisieren") } },
+        dismissButton = { TextButton(onClick = { confirmClock = false }) { Text("Abbrechen") } })
     if(edit && values!=null) {
         var start by remember { mutableStateOf(clock(values[0])) }; var end by remember { mutableStateOf(clock(values[1])) }
         var mode by remember { mutableStateOf(values[2]) }; var power by remember { mutableStateOf(values[3].toString()) }; var active by remember { mutableStateOf(values[4]) }
