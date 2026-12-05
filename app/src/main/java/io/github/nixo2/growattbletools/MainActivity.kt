@@ -15,6 +15,19 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.selected
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.ScrollState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collect
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -434,7 +447,12 @@ class MainActivity : ComponentActivity() {
     }
     private var deviceType by mutableStateOf<Int?>(null)
     private val supportedProfile get() = DeviceProfile.suffix(deviceType) != null
+    private val deviceListScroll = LazyListState()
+    private var navigationGeneration by mutableStateOf(0)
+    private var navigationMoving by mutableStateOf(false)
+    private var listPage by mutableStateOf(false)
     private fun openDevice(device: BleDevice) {
+        stopLive(); navigationGeneration++; navigationMoving = false; listPage = false; scanView = false
         if (saved.none { it.address == device.address }) { saved.add(SavedDevice(device.address, device.name)); persist() }
         deviceType = saved.firstOrNull { it.address == device.address }?.deviceType
         scanner.stop(); scanning = false
@@ -575,7 +593,7 @@ class MainActivity : ComponentActivity() {
         }
     }
     private fun refreshDashboard() {
-        if (!foreground || !showDashboard || busy) return
+        if (!foreground || !showDashboard || busy || navigationMoving) return
         timer.removeCallbacks(tick)
         dashboardMessage = "Dashboard-Abfrage gestartet …"
         dashboardBusy = true; cycleStart = android.os.SystemClock.elapsedRealtime(); readStart = 0L; authStart = 0L; authEnd = 0L
@@ -594,7 +612,7 @@ class MainActivity : ComponentActivity() {
     override fun onStart() { super.onStart(); foreground = true; scheduleDashboard() }
 
     private var connecting by mutableStateOf(false)
-    private fun leaveDetail() { stopLive(); selected = null }
+    private fun leaveDetail() { stopLive(); selected = null; listPage = false; navigationMoving = false }
 
     private val devices = mutableStateMapOf<String, BleDevice>()
     private var scanning by mutableStateOf(false)
@@ -691,8 +709,9 @@ class MainActivity : ComponentActivity() {
             GrowattBLEToolsTheme {
                 Scaffold(modifier = Modifier.fillMaxSize()) { innerPadding ->
                     val device = selected
-                    if (device == null) { if (scanView) ScannerScreen(Modifier.padding(innerPadding)) else SavedScreen(Modifier.padding(innerPadding)) }
-                    else DetailScreen(device, Modifier.padding(innerPadding))
+                    if (scanView) ScannerScreen(Modifier.padding(innerPadding))
+                    else if (device == null) SavedScreen(Modifier.padding(innerPadding))
+                    else key(navigationGeneration, supportedProfile) { DevicePager(device, Modifier.padding(innerPadding)) }
                 }
             }
         }
@@ -711,21 +730,21 @@ class MainActivity : ComponentActivity() {
         Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             Text("Growatt BLE Tools", style = MaterialTheme.typography.headlineSmall)
             Text("Version $appVersion · Meine Geräte")
-            Button(onClick = { scanView = true; requestScan() }, modifier = Modifier.fillMaxWidth()) { Text("Geräte hinzufügen") }
+            Button(onClick = { if (!navigationMoving) { scanView = true; requestScan() } }, modifier = Modifier.fillMaxWidth()) { Text("Geräte hinzufügen") }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedButton(onClick = { importFile.launch(arrayOf("*/*")) }) { Text("Importieren") }
                 OutlinedButton(onClick = { exportFile.launch("noah_devices.txt") }) { Text("Exportieren") }
             }
             Text(status)
             if (saved.isEmpty()) Text("Noch keine Geräte gespeichert. Suche starten oder Geräteliste importieren.")
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            LazyColumn(Modifier.weight(1f), state = deviceListScroll, verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(saved.sortedByDescending { it.address == lastAddress }, key = { it.address }) { device ->
                     Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
                             Text(device.name, style = MaterialTheme.typography.titleMedium)
                             Text(DeviceProfile.name(device.deviceType), style = MaterialTheme.typography.bodySmall)
                             Text(device.address + if (device.address == lastAddress) " · zuletzt gewählt" else "")
-                            Button(onClick = { openDevice(BleDevice(device.name, device.address, 0, true)) }) { Text("Öffnen") }
+                            Button(onClick = { if (!navigationMoving) openDevice(BleDevice(device.name, device.address, 0, true)) }) { Text("Öffnen") }
                             Row { TextButton(onClick = { editDevice = device }) { Text("Umbenennen") }; TextButton(onClick = { deleteDevice = device }) { Text("Entfernen") } }
                         }
                     }
@@ -734,10 +753,10 @@ class MainActivity : ComponentActivity() {
         }
         editDevice?.let { device ->
             var name by remember(device) { mutableStateOf(device.name) }
-            AlertDialog(onDismissRequest = { editDevice = null }, title = { Text("Gerät umbenennen") }, text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) }, confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { val i = saved.indexOfFirst { it.address == device.address }; if(i >= 0) { saved[i] = device.copy(name = name.trim()); persist() }; editDevice = null }) { Text("Speichern") } }, dismissButton = { TextButton(onClick = { editDevice = null }) { Text("Abbrechen") } })
+            AlertDialog(onDismissRequest = { editDevice = null }, title = { Text("Gerät umbenennen") }, text = { OutlinedTextField(value = name, onValueChange = { name = it }, singleLine = true) }, confirmButton = { TextButton(enabled = name.isNotBlank(), onClick = { val i = saved.indexOfFirst { it.address == device.address }; if(i >= 0) { saved[i] = device.copy(name = name.trim()); persist(); if (selected?.address == device.address) selected = selected?.copy(name = name.trim()) }; editDevice = null }) { Text("Speichern") } }, dismissButton = { TextButton(onClick = { editDevice = null }) { Text("Abbrechen") } })
         }
         deleteDevice?.let { device ->
-            AlertDialog(onDismissRequest = { deleteDevice = null }, title = { Text("Gerät entfernen?") }, text = { Text(device.name) }, confirmButton = { TextButton(onClick = { saved.removeAll { it.address == device.address }; if(lastAddress == device.address) { lastAddress = null; store.last = null }; persist(); deleteDevice = null }) { Text("Entfernen") } }, dismissButton = { TextButton(onClick = { deleteDevice = null }) { Text("Abbrechen") } })
+            AlertDialog(onDismissRequest = { deleteDevice = null }, title = { Text("Gerät entfernen?") }, text = { Text(device.name) }, confirmButton = { TextButton(onClick = { saved.removeAll { it.address == device.address }; if (selected?.address == device.address) leaveDetail(); if(lastAddress == device.address) { lastAddress = null; store.last = null }; persist(); deleteDevice = null }) { Text("Entfernen") } }, dismissButton = { TextButton(onClick = { deleteDevice = null }) { Text("Abbrechen") } })
         }
     }
     @Composable
@@ -777,29 +796,102 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    private val pageNames = listOf("Dashboard", "Betriebsparameter", "Timeslots", "Datenlogger", "Kopplungen", "Register", "Geräteliste")
+
+    private fun activatePage(page: Int) {
+        if (page != 0) stopLive()
+        showDashboard = page == 0; showLimits = page == 1; showSlots = page == 2
+        showConfig = page == 3; showAccessories = page == 4; showRegisters = page == 5
+        listPage = page == 6
+    }
+
     @Composable
-    private fun DetailScreen(device: BleDevice, modifier: Modifier = Modifier) {
-        var menuOpen by remember(device.address) { mutableStateOf(false) }
-        BackHandler { if (!busy) { if (showConfig || showRegisters || showSlots || showAccessories || showLimits) leaveConfig() else leaveDetail() } }
-        Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+    private fun DevicePager(device: BleDevice, modifier: Modifier = Modifier) {
+        val pages = if (supportedProfile) (0..6).toList() else listOf(0, 5, 6)
+        val count = pages.size
+        val middle = (Int.MAX_VALUE / 2 / count) * count
+        val initial = if (listPage) 6 else if (showLimits) 1 else if (showSlots) 2 else if (showConfig) 3 else if (showAccessories) 4 else if (showRegisters) 5 else 0
+        val pager = rememberPagerState(initialPage = middle + pages.indexOf(initial).coerceAtLeast(0)) { Int.MAX_VALUE }
+        val scope = rememberCoroutineScope()
+        val dashboardScroll = rememberLazyListState()
+        val registerScroll = rememberLazyListState()
+        val limitsScroll = rememberScrollState()
+        val slotsScroll = rememberScrollState()
+        val configScroll = rememberScrollState()
+        val accessoriesScroll = rememberScrollState()
+        var menuOpen by remember { mutableStateOf(false) }
+        val activePage = pages[pager.settledPage % count]
+        val moving = pager.isScrollInProgress
+        val locked = busy || moving || expertOpen || showLiveDiagnosis || editDevice != null || deleteDevice != null
+        fun navigate(target: Int) {
+            if (locked || target !in pages) return
+            val current = pager.settledPage
+            val forward = (pages.indexOf(target) - current % count + count) % count
+            val delta = if (forward > count / 2) forward - count else forward
+            scope.launch { pager.animateScrollToPage(current + delta) }
+        }
+        LaunchedEffect(pager, pages) {
+            snapshotFlow { pager.isScrollInProgress to pager.settledPage }.collect { (scrolling, index) ->
+                navigationMoving = scrolling
+                if (scrolling) timer.removeCallbacks(tick)
+                else {
+                    val page = pages[index % count]
+                    if (page != (if (listPage) 6 else if (showLimits) 1 else if (showSlots) 2 else if (showConfig) 3 else if (showAccessories) 4 else if (showRegisters) 5 else 0)) activatePage(page)
+                    if (page == 0) scheduleDashboard()
+                }
+            }
+        }
+        BackHandler { if (!locked) { if (activePage == 6) leaveDetail() else navigate(if (activePage == 0) 6 else 0) } }
+        Column(modifier.fillMaxSize()) {
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box {
                     TextButton(onClick = { menuOpen = true }) { Text("☰", style = MaterialTheme.typography.headlineSmall) }
                     DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
-                        DropdownMenuItem(text = { Text(if (showDashboard) "✓ Dashboard" else "Dashboard") }, enabled = !busy && !showDashboard, onClick = { menuOpen = false; leaveConfig() })
-                        DropdownMenuItem(text = { Text(if (showLimits) "✓ Betriebsparameter" else "Betriebsparameter") }, enabled = !busy && supportedProfile && !showLimits, onClick = { menuOpen = false; stopLive(); showDashboard = false; showConfig = false; showRegisters = false; showSlots = false; showAccessories = false; showLimits = true })
-                        DropdownMenuItem(text = { Text(if (showSlots) "✓ Timeslots" else "Timeslots") }, enabled = !busy && supportedProfile && !showSlots, onClick = { menuOpen = false; stopLive(); showLimits = false; showDashboard = false; showConfig = false; showRegisters = false; showAccessories = false; showSlots = true })
-                        DropdownMenuItem(text = { Text(if (showConfig) "✓ Datenlogger" else "Datenlogger") }, enabled = !busy && supportedProfile && !showConfig, onClick = { menuOpen = false; enterConfig() })
-                        DropdownMenuItem(text = { Text(if (showAccessories) "✓ Kopplungen" else "Kopplungen") }, enabled = !busy && supportedProfile && !showAccessories, onClick = { menuOpen = false; stopLive(); showLimits = false; showDashboard = false; showConfig = false; showRegisters = false; showSlots = false; showAccessories = true })
-                        DropdownMenuItem(text = { Text(if (showRegisters) "✓ Register" else "Register") }, enabled = !busy && !showRegisters, onClick = { menuOpen = false; stopLive(); showLimits = false; showDashboard = false; showConfig = false; showSlots = false; showAccessories = false; showRegisters = true })
+                        pageNames.forEachIndexed { index, name ->
+                            DropdownMenuItem(text = { Text(if (activePage == index) "✓ $name" else name) }, enabled = !locked && index in pages && index != activePage, onClick = { menuOpen = false; navigate(index) })
+                        }
                         HorizontalDivider()
-                        DropdownMenuItem(text = { Text("Diagnose") }, onClick = { menuOpen = false; showLiveDiagnosis = true })
-                        DropdownMenuItem(text = { Text("Geräteliste") }, enabled = !busy, onClick = { menuOpen = false; leaveDetail() })
+                        DropdownMenuItem(text = { Text("Diagnose") }, enabled = !moving && activePage != 6, onClick = { menuOpen = false; showLiveDiagnosis = true })
                     }
                 }
-                Text(if (showLimits) "Betriebsparameter" else if (showAccessories) "Kopplungen" else if (showSlots) "Timeslots" else if (showConfig) "Datenlogger" else if (showRegisters) "Register" else "Dashboard", modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
-                Button(enabled = !busy, onClick = { if (showLimits) startLimits() else if (showAccessories) startAccessory { reloadAccessories() } else if (showSlots) startSlot() else if (showConfig) startConfig() else if (showRegisters || snapshot == null) startFull() else refreshDashboard() }) { Text("Reload") }
+                Text(pageNames[activePage], modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                if (activePage != 6) Button(enabled = !busy, onClick = { if (locked) return@Button; if (showLimits) startLimits() else if (showAccessories) startAccessory { reloadAccessories() } else if (showSlots) startSlot() else if (showConfig) startConfig() else if (showRegisters || snapshot == null) startFull() else refreshDashboard() }) { Text("Reload") }
             }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically) {
+                pages.forEach { page ->
+                    val current = page == pages[pager.currentPage % count]
+                    Box(Modifier.size(width = 32.dp, height = 28.dp)
+                        .semantics { contentDescription = pageNames[page]; this.selected = current }
+                        .clickable { navigate(page) }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(if (current) 10.dp else 7.dp).background(
+                            if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                            CircleShape))
+                    }
+                }
+            }
+            HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = !busy && !expertOpen && !showLiveDiagnosis && editDevice == null && deleteDevice == null && !menuOpen) { index ->
+                val page = pages[index % count]
+                val active = index == pager.settledPage && !moving
+                if (page == 6) SavedScreen(Modifier.fillMaxSize())
+                else DetailScreen(device, page, active, Modifier.fillMaxSize(),
+                    dashboardScroll, registerScroll, limitsScroll, slotsScroll, configScroll, accessoriesScroll)
+            }
+        }
+    }
+
+    @Composable
+    private fun DetailScreen(device: BleDevice, page: Int, active: Boolean, modifier: Modifier,
+        dashboardScroll: LazyListState, registerScroll: LazyListState, limitsScroll: ScrollState,
+        slotsScroll: ScrollState, configScroll: ScrollState, accessoriesScroll: ScrollState) {
+        val busy = this.busy
+        val showDashboard = page == 0
+        val showLimits = page == 1
+        val showSlots = page == 2
+        val showConfig = page == 3
+        val showAccessories = page == 4
+        val showRegisters = page == 5
+        Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             Text(device.name, style = MaterialTheme.typography.titleMedium)
             Text(DeviceProfile.name(deviceType), style = MaterialTheme.typography.bodySmall)
             if (showDashboard) Text("Firmware: ${firmware ?: "–"}", style = MaterialTheme.typography.bodySmall)
@@ -816,7 +908,7 @@ class MainActivity : ComponentActivity() {
             }
             Text(operation.ifEmpty { "Bereit" })
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
-            if (showLiveDiagnosis) AlertDialog(
+            if (active && showLiveDiagnosis) AlertDialog(
                 onDismissRequest = { showLiveDiagnosis = false },
                 title = { Text("BLE-Diagnose") },
                 text = { SelectionContainer { LazyColumn(Modifier.fillMaxWidth().heightIn(max = 400.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
@@ -828,17 +920,18 @@ class MainActivity : ComponentActivity() {
                 dismissButton = { TextButton(onClick = { showLiveDiagnosis = false }) { Text("Schließen") } }
             )
             if (showLimits) {
-                LimitsScreen(limits, busy, deviceType == 72, snapshot?.words?.get(6), { change -> startLimits(change) }, Modifier.weight(1f))
+                LimitsScreen(limits, busy, deviceType == 72, snapshot?.words?.get(6), { change -> startLimits(change) }, Modifier.weight(1f), limitsScroll)
             } else if (showAccessories) {
-                AccessoryScreen(accessoryC, accessoryH, accessoryResults, searchModel, accessoryBusy, "", { searchAccessories(it) }, { mac, access -> pairAccessory(mac, access) }, { entry, model -> deleteAccessory(entry, model) }, Modifier.weight(1f))
+                AccessoryScreen(accessoryC, accessoryH, accessoryResults, searchModel, accessoryBusy, "", { searchAccessories(it) }, { mac, access -> pairAccessory(mac, access) }, { entry, model -> deleteAccessory(entry, model) }, Modifier.weight(1f), accessoriesScroll)
             } else if (showSlots) {
-                TimeslotScreen(slotNumber, slots[slotNumber], slotBusy, "", { selectSlot(it) }, { startSlot(it) }, Modifier.weight(1f))
+                TimeslotScreen(slotNumber, slots[slotNumber], slotBusy, "", { selectSlot(it) }, { startSlot(it) }, Modifier.weight(1f), slotsScroll)
             } else if (showConfig) {
-                ConfigScreen(Modifier.weight(1f))
+                ConfigScreen(Modifier.weight(1f), configScroll)
             } else if (showDashboard) {
                 Text("Aktualisieren")
                 Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
                     for (mode in 0..2) FilterChip(selected = if (!liveRunning) mode == 0 else mode == if (intermittent) 1 else 2, enabled = !busy && supportedProfile, onClick = {
+                        if (!active || navigationMoving) return@FilterChip
                         stopLive(); if (mode != 0) { intermittent = mode == 1; interval = 10; liveRunning = true; refreshDashboard() }
                     }, modifier = Modifier.height(60.dp), label = {
                         if (mode == 2) Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -848,15 +941,15 @@ class MainActivity : ComponentActivity() {
                     })
                 }
                 if (deviceType == 72) {
-                    NexaDashboard(snapshot, lastDuration, dashboardBusy, interval, {}, {}, liveRunning, Modifier.weight(1f).fillMaxWidth())
+                    NexaDashboard(snapshot, lastDuration, dashboardBusy, interval, {}, {}, liveRunning, Modifier.weight(1f).fillMaxWidth(), dashboardScroll)
                 } else if (deviceType == 61) {
-                    Dashboard(snapshot, lastDuration, dashboardBusy, interval, {}, {}, liveRunning, Modifier.weight(1f).fillMaxWidth())
+                    Dashboard(snapshot, lastDuration, dashboardBusy, interval, {}, {}, liveRunning, Modifier.weight(1f).fillMaxWidth(), dashboardScroll)
                 } else {
                     Text("Kein Dashboard für ${DeviceProfile.name(deviceType)}")
                 }
             } else if (showRegisters) {
-                if (expertOpen) RawRegisterDialog(expertBusy, expertResult, expertMessage, { request -> startExpert(request) }, { request, data -> startExpert(request, data) }, { expertOpen = false; expertResult = null; expertMessage = "" })
-                OutlinedButton(enabled = !busy, onClick = { expertOpen = true }) { Text("Freier Registerzugriff") }
+                if (active && expertOpen) RawRegisterDialog(expertBusy, expertResult, expertMessage, { request -> startExpert(request) }, { request, data -> startExpert(request, data) }, { expertOpen = false; expertResult = null; expertMessage = "" })
+                OutlinedButton(enabled = !busy, onClick = { if (active && !navigationMoving) expertOpen = true }) { Text("Freier Registerzugriff") }
                 Text("Letzte Abfrage: ${registerLastRead ?: "–"}")
                 OutlinedButton(enabled = registerRows.isNotEmpty(), onClick = {
                     getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Growatt Register", device.name + "\n" + device.address + "\n" + registerRows.joinToString("\n\n")))
@@ -888,7 +981,7 @@ class MainActivity : ComponentActivity() {
                     flush()
                     result.toList()
                 }
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = registerScroll, verticalArrangement = Arrangement.spacedBy(12.dp)) {
                     items(segments, key = { it.first() }) { segment ->
                         Card(
                             modifier = Modifier.fillMaxWidth(),
@@ -928,7 +1021,7 @@ class MainActivity : ComponentActivity() {
                                             }
                                         }
                                     } else if (entry.label.contains(Regex("F[0-9]+:Aktualisieren", RegexOption.IGNORE_CASE))) {
-                                        OutlinedButton(enabled = !busy, onClick = { startFull(index) }) { Text("Aktualisieren") }
+                                        OutlinedButton(enabled = !busy, onClick = { if (active && !navigationMoving) startFull(index) }) { Text("Aktualisieren") }
                                     } else {
                                         Text(entry.label.substringBefore("[Enter:").trim(), style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
                                     }
@@ -965,7 +1058,7 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
-    private fun ConfigScreen(modifier: Modifier) {
+    private fun ConfigScreen(modifier: Modifier, scrollState: ScrollState) {
         var edit by remember { mutableStateOf(0) }
         var first by remember { mutableStateOf("") }
         var second by remember { mutableStateOf("") }
@@ -978,7 +1071,7 @@ class MainActivity : ComponentActivity() {
         var draft by remember { mutableStateOf(Credentials()) }
         var credentialVisible by remember { mutableStateOf(false) }
         val available = !busy
-        Column(modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(modifier.verticalScroll(scrollState), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("WLAN und MQTT", style = MaterialTheme.typography.titleLarge)
 
             Text("Letzte Abfrage: ${configLastRead ?: "–"}")

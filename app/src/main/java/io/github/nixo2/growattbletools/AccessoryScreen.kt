@@ -1,5 +1,6 @@
 package io.github.nixo2.growattbletools
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -37,7 +38,7 @@ fun parseAccessoryMacs(raw: String): List<Long>? {
 private fun macText(n: Long) = (5 downTo 0).joinToString(":") { "%02X".format((n shr (it*8)) and 255) }
 @Composable
 fun AccessoryScreen(c: Map<Int,String>, h: Map<Int,Int>, results: List<Long>, searchModel: AccessoryModel?, busy: Boolean, message: String,
-                    search: (AccessoryModel) -> Unit, pair: (Long,Int) -> Unit, delete: (AccessoryEntry,AccessoryModel) -> Unit, modifier: Modifier = Modifier) {
+                    search: (AccessoryModel) -> Unit, pair: (Long,Int) -> Unit, delete: (AccessoryEntry,AccessoryModel) -> Unit, modifier: Modifier = Modifier, scrollState: ScrollState = rememberScrollState()) {
     var model by remember { mutableStateOf(models.first()) }
     var menu by remember { mutableStateOf(false) }
     var pairing by remember { mutableStateOf<Long?>(null) }
@@ -46,7 +47,7 @@ fun AccessoryScreen(c: Map<Int,String>, h: Map<Int,Int>, results: List<Long>, se
     var custom by remember { mutableStateOf(false) }
     var service by remember { mutableStateOf("") }
     var kind by remember { mutableStateOf("") }
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+    Column(modifier.fillMaxWidth().verticalScroll(scrollState), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (message.isNotBlank()) Text(message)
         Text("Messeinrichtung", style = MaterialTheme.typography.titleMedium)
         Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {

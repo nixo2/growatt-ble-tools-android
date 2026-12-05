@@ -1,5 +1,7 @@
 package io.github.nixo2.growattbletools
 
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.material3.*
@@ -12,7 +14,7 @@ import java.text.DateFormat
 import java.util.Date
 
 @Composable
-internal fun NexaDashboard(snapshot: DashboardReader.Snapshot?, lastDuration: Long?, busy: Boolean, interval: Int, onInterval: (Int)->Unit, onRefresh: ()->Unit, enabled: Boolean, modifier: Modifier = Modifier) {
+internal fun NexaDashboard(snapshot: DashboardReader.Snapshot?, lastDuration: Long?, busy: Boolean, interval: Int, onInterval: (Int)->Unit, onRefresh: ()->Unit, enabled: Boolean, modifier: Modifier = Modifier, scrollState: LazyListState = rememberLazyListState()) {
     val w = snapshot?.words.orEmpty()
     fun value(id:Int, unit:String) = w[id]?.let { "$it $unit" } ?: "—"
     fun energy(id:Int): String {
@@ -26,7 +28,7 @@ internal fun NexaDashboard(snapshot: DashboardReader.Snapshot?, lastDuration: Lo
     fun offset(id: Int, factor: Double, offset: Double, decimals: Int, unit: String) =
         w[id]?.let { "%.${decimals}f %s".format(it * factor + offset, unit).trim() } ?: "—"
     val meterStatus = when(w[6]) { 0 -> "nicht verbunden"; 1 -> "verbunden"; null -> "—"; else -> "Status ${w[6]}" }
-    LazyColumn(modifier, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    LazyColumn(modifier, state = scrollState, verticalArrangement = Arrangement.spacedBy(10.dp)) {
         item {
             Text("NEXA Dashboard", style = MaterialTheme.typography.titleLarge)
             Text(if(snapshot==null) "Noch keine Messwerte" else "Letzte Abfrage: ${DateFormat.getTimeInstance().format(Date(snapshot.time))}" + if(!enabled) " · nicht live" else "")

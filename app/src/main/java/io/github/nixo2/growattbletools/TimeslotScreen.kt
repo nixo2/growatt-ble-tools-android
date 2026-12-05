@@ -1,5 +1,6 @@
 package io.github.nixo2.growattbletools
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -17,11 +18,11 @@ private fun parseClock(s: String): Int? {
     return if(h in 0..23 && min in 0..59) (h shl 8) or min else null
 }
 @Composable
-internal fun TimeslotScreen(number: Int, values: List<Int>?, busy: Boolean, message: String, select: (Int)->Unit, write: (List<Int>)->Unit, modifier: Modifier = Modifier) {
+internal fun TimeslotScreen(number: Int, values: List<Int>?, busy: Boolean, message: String, select: (Int)->Unit, write: (List<Int>)->Unit, modifier: Modifier = Modifier, scrollState: ScrollState = rememberScrollState()) {
     var menu by remember { mutableStateOf(false) }
     var edit by remember(number) { mutableStateOf(false) }
     var confirmDelete by remember(number) { mutableStateOf(false) }
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.fillMaxWidth().verticalScroll(scrollState), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Button(enabled = !busy && number>1,onClick={select(number-1)}) { Text("‹") }
             Box {

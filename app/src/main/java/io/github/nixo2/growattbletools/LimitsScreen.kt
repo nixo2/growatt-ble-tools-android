@@ -1,5 +1,6 @@
 package io.github.nixo2.growattbletools
 
+import androidx.compose.foundation.ScrollState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -12,7 +13,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 
 @Composable
-internal fun LimitsScreen(values: Map<Int,Int>, busy: Boolean, nexa: Boolean, meter: Int?, onWrite: (Map<Int,Int>)->Unit, modifier: Modifier = Modifier) {
+internal fun LimitsScreen(values: Map<Int,Int>, busy: Boolean, nexa: Boolean, meter: Int?, onWrite: (Map<Int,Int>)->Unit, modifier: Modifier = Modifier, scrollState: ScrollState = rememberScrollState()) {
     val power = if (nexa) 322 else 252
     val labels = mapOf(250 to "Ladegrenze", 251 to "Entladegrenze", power to "Standardausgangsleistung", 304 to "Immer eingeschaltet", 305 to "Wechselrichter immer ein", 323 to "Einspeisebegrenzung", 324 to "Einspeisegrenze", 325 to "Power+ 1000 W", 326 to "Laden aus dem Netz", 327 to "Off-Grid-Steckdose")
     val switches = setOf(304,305,323,325,326,327)
@@ -36,7 +37,7 @@ internal fun LimitsScreen(values: Map<Int,Int>, busy: Boolean, nexa: Boolean, me
     @Composable fun Group(title: String, content: @Composable ColumnScope.() -> Unit) {
         Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(title, style = MaterialTheme.typography.titleMedium); content() } }
     }
-    Column(modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    Column(modifier.fillMaxWidth().verticalScroll(scrollState), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         if (!nexa) { Text("Konfigurierte Betriebsparameter"); Field(250); Field(251); Field(power) }
         else {
             Group("Akkugrenzen") { Field(250); Field(251) }
