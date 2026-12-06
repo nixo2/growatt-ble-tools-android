@@ -2,6 +2,7 @@
 # Register|Bezeichnung|Faktor/Berechnung|Einheit|Registertyp
 Register|Bezeichnung|Faktor|Einheit|Registertyp
 **Nexa Daten**
+
 **---F1:Aktualisieren---**
 21-28|Seriennummer|ASCII||I
 119-120,21|Firmware|CombLBHBLB+ASCIIstrip(.)|.|I,C
@@ -18,10 +19,12 @@ Register|Bezeichnung|Faktor|Einheit|Registertyp
 90|Ladegrenze|1|%|I
 91|Entladegrenze|1|%|I
 14|Heizung|bit0-3|Akku 1-4|I
+
 **---F2:Aktualisieren---**
 7|PV-Leistung-gesamt|1|W|I
 5|AC Leistung|*-1 +30000|W|I
 11|Ladeleistung|*1 -30000|W|I
+
 **---F3:Aktualisieren---**
 30,42,54,66|Temp. Bat.1-4|*0.1 -273.1 NULL0 NOHEX|°C|I
 94,97,105,108|Temp. PV1-4|*0.1 -273.1 NULL0 NOHEX|°C|I
