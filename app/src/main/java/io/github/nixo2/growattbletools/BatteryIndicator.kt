@@ -56,7 +56,8 @@ private fun BatterySymbol(soc: Int?) {
         soc >= 20 -> Color(0xFFD99A25)
         else -> Color(0xFFD34B4B)
     }
-    Box(Modifier.size(58.dp, 96.dp), contentAlignment = Alignment.Center) {
+    val wide = wideLayout()
+    Box(Modifier.size(if (wide) 48.dp else 58.dp, if (wide) 80.dp else 96.dp), contentAlignment = Alignment.Center) {
         Canvas(Modifier.fillMaxSize()) {
             val u = size.width / 64f
             val v = size.height / 108f

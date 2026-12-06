@@ -49,21 +49,24 @@ fun AccessoryScreen(c: Map<Int,String>, h: Map<Int,Int>, results: List<Long>, se
     var kind by remember { mutableStateOf("") }
     Column(modifier.fillMaxWidth().verticalScroll(scrollState), verticalArrangement = Arrangement.spacedBy(8.dp)) {
         if (message.isNotBlank()) Text(message)
-        Text("Messeinrichtung", style = MaterialTheme.typography.titleMedium)
+        AdaptiveFourGroups(spacing = 8.dp, first = {
+Text("Messeinrichtung", style = MaterialTheme.typography.titleMedium)
         Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp)) {
             Text("Bezug: ${h[311] ?: "–"} W")
             Text("Einspeisung: ${h[310] ?: "–"} W")
             Text("Anzahl Zubehörgeräte (H313): ${h[313] ?: "–"}")
             Text("Routed Modbus (C143): ${c[143] ?: "–"} · nur lesen")
         } }
-        Text("Gerätetyp für Suche / Entkopplung", style = MaterialTheme.typography.titleMedium)
+        }, second = {
+Text("Gerätetyp für Suche / Entkopplung", style = MaterialTheme.typography.titleMedium)
         Box { Button(onClick = { menu = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(model.label) }
             DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                 models.forEach { m -> DropdownMenuItem(text = { Text(m.label) }, onClick = { model = m; menu = false }) }
                 DropdownMenuItem(text = { Text("Benutzerdefiniert") }, onClick = { menu = false; custom = true })
             }
         }
-        Text("WLAN-Geräte", style = MaterialTheme.typography.titleMedium)
+        }, third = {
+Text("WLAN-Geräte", style = MaterialTheme.typography.titleMedium)
         val entries = c[122]?.let { parseAccessories(it) }
         if (entries == null) Text(c[122]?.let { "Unbekanntes Format: $it" } ?: "Noch nicht gelesen")
         else if (entries.isEmpty()) Text("Keine Einträge")
@@ -84,12 +87,14 @@ fun AccessoryScreen(c: Map<Int,String>, h: Map<Int,Int>, results: List<Long>, se
         }
         Text("RF-Geräte", style = MaterialTheme.typography.titleMedium)
         Text(c[102] ?: "Noch nicht gelesen")
-        Text("Verfügbare Geräte", style = MaterialTheme.typography.titleMedium)
+        }, fourth = {
+Text("Verfügbare Geräte", style = MaterialTheme.typography.titleMedium)
         if (results.isEmpty()) Text(c[123]?.let { parseAccessoryMacs(it)?.joinToString(", ") { n -> macText(n) } }?.ifBlank { "Keine Suchergebnisse" } ?: "Keine bestätigten Suchergebnisse")
         results.forEach { n -> Card(Modifier.fillMaxWidth()) { Row(Modifier.padding(12.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(macText(n), Modifier.weight(1f)); Button(enabled = !busy && searchModel != null, onClick = { access = 0; pairing = n }) { Text("Koppeln") }
         } } }
-        Button(enabled = !busy, onClick = { search(model) }, modifier = Modifier.fillMaxWidth()) { Text("Geräte suchen") }
+        Button(enabled = !busy, onClick = { search(model) }, modifier = Modifier.fillMaxWidth()) { Text("Geräte suchen") }})
+        
     }
     pairing?.let { n -> AlertDialog(onDismissRequest = { pairing = null }, title = { Text("Gerät koppeln") }, text = { Column {
         Text(macText(n)); Text(searchModel?.label ?: "")

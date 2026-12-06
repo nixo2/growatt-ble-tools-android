@@ -4,6 +4,7 @@ import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.staggeredgrid.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
@@ -14,7 +15,7 @@ import java.text.DateFormat
 import java.util.Date
 
 @Composable
-internal fun Dashboard(snapshot: DashboardReader.Snapshot?, lastDuration: Long?, busy: Boolean, interval: Int, onInterval: (Int)->Unit, onRefresh: ()->Unit, enabled: Boolean, modifier: Modifier = Modifier, scrollState: LazyListState = rememberLazyListState()) {
+internal fun Dashboard(snapshot: DashboardReader.Snapshot?, lastDuration: Long?, busy: Boolean, interval: Int, onInterval: (Int)->Unit, onRefresh: ()->Unit, enabled: Boolean, modifier: Modifier = Modifier, scrollState: LazyListState = rememberLazyListState(), gridState: LazyStaggeredGridState = rememberLazyStaggeredGridState()) {
     val w = snapshot?.words.orEmpty()
     fun value(id:Int, unit:String) = w[id]?.let { "$it $unit" } ?: "—"
     fun energy(id:Int): String {
@@ -25,14 +26,9 @@ internal fun Dashboard(snapshot: DashboardReader.Snapshot?, lastDuration: Long?,
     fun scaled(id: Int, divisor: Double, decimals: Int, unit: String) =
         w[id]?.let { "%.${decimals}f %s".format(it / divisor, unit) } ?: "—"
     fun temperature(id: Int) = w[id]?.takeIf { it != 0 }?.let { "%.1f °C".format(it / 10.0 - 273.1) } ?: "—"
-    LazyColumn(modifier, state = scrollState, verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        item {
-            Text("Dashboard", style = MaterialTheme.typography.titleLarge)
-            Text(if(snapshot==null) "Noch keine Messwerte" else "Letzte Abfrage: ${DateFormat.getTimeInstance().format(Date(snapshot.time))}" + if(!enabled) " · nicht live" else "")
-            lastDuration?.let { Text("Dauer: %.2f s".format(it / 1000.0)) }
-        }
-        item {
-            Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
+    val wide = wideLayout()
+    val card0: @Composable () -> Unit = {
+        Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp), verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 BatteryIndicators(w)
                 HorizontalDivider()
                 Text("Modus: " + when(w[8]) { 0->"Load First"; 1->"Battery First"; 2->"Smart Self-Use"; null->"—"; else->w[8].toString() })
@@ -41,9 +37,9 @@ internal fun Dashboard(snapshot: DashboardReader.Snapshot?, lastDuration: Long?,
                 Text("SOH: ${value(102,"%")} · Zyklen: ${value(101,"")}")
                 DashboardValueRow("NOAH-Temperatur", temperature(98))
             } }
-        }
-        item {
-            Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+    }
+    val card1: @Composable () -> Unit = {
+        Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
                 Text("Energiefluss",style=MaterialTheme.typography.titleMedium)
                 DashboardValueRow("PV-Leistung", value(7, "W"))
                 DashboardValueRow("Ausgangsleistung", value(2, "W"))
@@ -62,17 +58,40 @@ internal fun Dashboard(snapshot: DashboardReader.Snapshot?, lastDuration: Long?,
                 val max = w[99]
                 DashboardValueRow("Differenz", if (min != null && max != null && min > 0 && max >= min) "${max - min} mV" else "—")
             } }
-        }
-        item { Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
+    }
+    val card2: @Composable () -> Unit = {
+        Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
             Text("PV-Ertrag",style=MaterialTheme.typography.titleMedium)
             Text("Heute: ${energy(72)} · Monat: ${energy(74)}")
             Text("Jahr: ${energy(76)} · Abgegeben: ${energy(78)}")
-        } } }
-        item { Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
+        } }
+    }
+    val card3: @Composable () -> Unit = {
+        Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
             Text("Verbindungen",style=MaterialTheme.typography.titleMedium)
             Text("WLAN: " + (snapshot?.config?.get(55)?.let { if(it=="0") "OK" else "Status $it" } ?: "—"))
             Text("MQTT: " + (snapshot?.config?.get(60)?.let { if(it=="16") "OK" else "Status $it" } ?: "—"))
-        } } }
+        } }
+    }
+    val heading: @Composable () -> Unit = { AdaptivePair(first = { Text("Dashboard", style = MaterialTheme.typography.titleLarge) }, second = {
+            Text(if(snapshot==null) "Noch keine Messwerte" else "Letzte Abfrage: ${DateFormat.getTimeInstance().format(Date(snapshot.time))}" + if(!enabled) " · nicht live" else "")
+            lastDuration?.let { Text("Dauer: %.2f s".format(it / 1000.0)) } }) }
+    if (wide) {
+        LazyVerticalStaggeredGrid(columns = StaggeredGridCells.Fixed(2), modifier = modifier, state = gridState, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalItemSpacing = 10.dp) {
+            item(key = "heading", span = StaggeredGridItemSpan.FullLine) { heading() }
+            item(key = "card0") { card0() }
+            item(key = "card1") { card1() }
+            item(key = "card2") { card2() }
+            item(key = "card3") { card3() }
+        }
+    } else {
+        LazyColumn(modifier, state = scrollState, verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            item { heading() }
+            item { card0() }
+            item { card1() }
+            item { card2() }
+            item { card3() }
+        }
     }
 }
 

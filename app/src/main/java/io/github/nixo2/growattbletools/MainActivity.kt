@@ -6,6 +6,9 @@ import io.github.nixo2.growattbletools.ble.decodeDateTime
 import java.time.LocalDateTime
 import android.Manifest
 import android.content.pm.PackageManager
+import android.content.res.Configuration
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.style.TextOverflow
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
@@ -37,6 +40,12 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import io.github.nixo2.growattbletools.ble.GrowattProtocol
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.staggeredgrid.LazyVerticalStaggeredGrid
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridCells
+import androidx.compose.foundation.lazy.staggeredgrid.StaggeredGridItemSpan
+import androidx.compose.foundation.lazy.staggeredgrid.LazyStaggeredGridState
+import androidx.compose.foundation.lazy.staggeredgrid.rememberLazyStaggeredGridState
+import androidx.compose.foundation.lazy.staggeredgrid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -504,6 +513,7 @@ class MainActivity : ComponentActivity() {
     private var deviceType by mutableStateOf<Int?>(null)
     private val supportedProfile get() = DeviceProfile.suffix(deviceType) != null
     private val deviceListScroll = LazyListState()
+    private val deviceListGridScroll = LazyStaggeredGridState()
     private var navigationGeneration by mutableStateOf(0)
     private var navigationMoving by mutableStateOf(false)
     private var listPage by mutableStateOf(false)
@@ -804,8 +814,27 @@ class MainActivity : ComponentActivity() {
     }
 
     @Composable
+    private fun compactLandscape(): Boolean {
+        val config = LocalConfiguration.current
+        return config.orientation == Configuration.ORIENTATION_LANDSCAPE && config.screenWidthDp >= 600
+    }
+
+    @OptIn(ExperimentalLayoutApi::class)
+    @Composable
     private fun SavedScreen(modifier: Modifier = Modifier) {
-        Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        val compact = compactLandscape()
+        Column(modifier.fillMaxSize().padding(if (compact) 8.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 10.dp)) {
+            if (compact) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Growatt BLE Tools", style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text("Version $appVersion · Meine Geräte", style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Button(onClick = { if (!navigationMoving) { scanView = true; requestScan() } }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) { Text("Geräte hinzufügen", maxLines = 1) }
+                    OutlinedButton(onClick = { importFile.launch(arrayOf("*/*")) }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) { Text("Importieren", maxLines = 1) }
+                    OutlinedButton(onClick = { exportFile.launch("noah_devices.txt") }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) { Text("Exportieren", maxLines = 1) }
+                }
+            } else {
             Text("Growatt BLE Tools", style = MaterialTheme.typography.headlineSmall)
             Text("Version $appVersion · Meine Geräte")
             Button(onClick = { if (!navigationMoving) { scanView = true; requestScan() } }, modifier = Modifier.fillMaxWidth()) { Text("Geräte hinzufügen") }
@@ -813,17 +842,46 @@ class MainActivity : ComponentActivity() {
                 OutlinedButton(onClick = { importFile.launch(arrayOf("*/*")) }) { Text("Importieren") }
                 OutlinedButton(onClick = { exportFile.launch("noah_devices.txt") }) { Text("Exportieren") }
             }
-            Text(status)
-            if (saved.isEmpty()) Text("Noch keine Geräte gespeichert. Suche starten oder Geräteliste importieren.")
-            LazyColumn(Modifier.weight(1f), state = deviceListScroll, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(saved.sortedByDescending { it.address == lastAddress }, key = { it.address }) { device ->
-                    Card(Modifier.fillMaxWidth()) {
+            }
+            if (!compact) Text(status)
+            if (!compact && saved.isEmpty()) Text("Noch keine Geräte gespeichert. Suche starten oder Geräteliste importieren.")
+            val ordered = saved.sortedByDescending { it.address == lastAddress }
+            if (compact) {
+                LazyVerticalStaggeredGrid(
+                    columns = StaggeredGridCells.Fixed(2),
+                    modifier = Modifier.weight(1f).fillMaxWidth(),
+                    state = deviceListGridScroll,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalItemSpacing = 8.dp
+                ) {
+                    if (status.isNotBlank()) item(key = "status", span = StaggeredGridItemSpan.FullLine) { Text(status, style = MaterialTheme.typography.bodySmall) }
+                    if (saved.isEmpty()) item(key = "empty", span = StaggeredGridItemSpan.FullLine) { Text("Noch keine Geräte gespeichert. Suche starten oder Geräteliste importieren.") }
+                    items(ordered, key = { it.address }) { device ->
+                        Card(Modifier.fillMaxWidth()) {
+                            Column(Modifier.padding(horizontal = 12.dp, vertical = 6.dp)) {
+                                Text(device.name, style = MaterialTheme.typography.titleMedium)
+                                Text(DeviceProfile.name(device.deviceType), style = MaterialTheme.typography.bodySmall)
+                                Text(device.address + if (device.address == lastAddress) " · zuletzt gewählt" else "", style = MaterialTheme.typography.bodySmall)
+                                FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(0.dp)) {
+                                    Button(onClick = { if (!navigationMoving) openDevice(BleDevice(device.name, device.address, 0, true)) }, contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)) { Text("Öffnen") }
+                                    TextButton(onClick = { editDevice = device }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Umbenennen") }
+                                    TextButton(onClick = { deleteDevice = device }, contentPadding = PaddingValues(horizontal = 6.dp)) { Text("Entfernen") }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
+                LazyColumn(Modifier.weight(1f), state = deviceListScroll, verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(ordered, key = { it.address }) { device ->
+                        Card(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp)) {
                             Text(device.name, style = MaterialTheme.typography.titleMedium)
                             Text(DeviceProfile.name(device.deviceType), style = MaterialTheme.typography.bodySmall)
                             Text(device.address + if (device.address == lastAddress) " · zuletzt gewählt" else "")
                             Button(onClick = { if (!navigationMoving) openDevice(BleDevice(device.name, device.address, 0, true)) }) { Text("Öffnen") }
                             Row { TextButton(onClick = { editDevice = device }) { Text("Umbenennen") }; TextButton(onClick = { deleteDevice = device }) { Text("Entfernen") } }
+                        }
                         }
                     }
                 }
@@ -842,7 +900,21 @@ class MainActivity : ComponentActivity() {
         BackHandler { scanner.stop(); scanning = false; scanView = false }
         var showAll by remember { mutableStateOf(false) }
         val visible = devices.values.filter { showAll || it.isNoah }.sortedBy { it.address }
-        Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        val compact = compactLandscape()
+        Column(modifier.fillMaxSize().padding(if (compact) 8.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 4.dp else 12.dp)) {
+            if (compact) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { scanner.stop(); scanning = false; scanView = false }) { Text("‹ Meine Geräte") }
+                    Column(Modifier.weight(1f)) {
+                        Text("Growatt BLE Tools", style = MaterialTheme.typography.titleMedium)
+                        Text("Version $appVersion · BLE-Gerätesuche", style = MaterialTheme.typography.bodySmall)
+                    }
+                    Button(onClick = { requestScan() }, enabled = !scanning) { Text("Geräte suchen") }
+                    Switch(checked = showAll, onCheckedChange = { showAll = it })
+                    Text("Alle BLE", style = MaterialTheme.typography.bodySmall)
+                }
+                if (scanning) LinearProgressIndicator(Modifier.fillMaxWidth())
+            } else {
             Text("Growatt BLE Tools", style = MaterialTheme.typography.headlineSmall)
             TextButton(onClick = { scanner.stop(); scanning = false; scanView = false }) { Text("‹ Meine Geräte") }
             Text("Version $appVersion · BLE-Gerätesuche", style = MaterialTheme.typography.bodyMedium)
@@ -856,8 +928,19 @@ class MainActivity : ComponentActivity() {
                 Text("Alle BLE-Geräte anzeigen")
             }
             Text("NOAH: ${devices.values.count { it.isNoah }} · BLE gesamt: ${devices.size}")
+            }
             LazyColumn(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(visible, key = { it.address }) { device ->
+                if (compact) item(key = "scan-status") { Text("$status · NOAH: ${devices.values.count { it.isNoah }} · BLE gesamt: ${devices.size}", style = MaterialTheme.typography.bodySmall) }
+                if (compact) {
+                    items(visible.chunked(2), key = { it.first().address }) { pair ->
+                        AdaptivePair(first = { ScanDeviceCard(pair[0]) }, second = { pair.getOrNull(1)?.let { ScanDeviceCard(it) } })
+                    }
+                } else items(visible, key = { it.address }) { device -> ScanDeviceCard(device) }
+            }
+        }
+    }
+    @Composable
+    private fun ScanDeviceCard(device: BleDevice) {
                     Card(onClick = {
                         if (saved.none { it.address == device.address }) { saved.add(SavedDevice(device.address, device.name)); persist() }
                         scanView = false
@@ -874,9 +957,6 @@ class MainActivity : ComponentActivity() {
                             Text("${device.rssi} dBm · ${if (device.isNoah) "NOAH-Service erkannt" else "Anderes BLE-Gerät"}")
                         }
                     }
-                }
-            }
-        }
     }
     private val pageNames = listOf("Dashboard", "Betriebsparameter", "Timeslots", "Datenlogger", "Kopplungen", "Register", "Geräteliste")
 
@@ -889,6 +969,7 @@ class MainActivity : ComponentActivity() {
 
     @Composable
     private fun DevicePager(device: BleDevice, modifier: Modifier = Modifier) {
+        val compact = compactLandscape()
         val pages = if (supportedProfile) (0..6).toList() else listOf(0, 5, 6)
         val count = pages.size
         val middle = (Int.MAX_VALUE / 2 / count) * count
@@ -897,6 +978,8 @@ class MainActivity : ComponentActivity() {
         val scope = rememberCoroutineScope()
         val dashboardScroll = rememberLazyListState()
         val registerScroll = rememberLazyListState()
+        val dashboardGrid = rememberLazyStaggeredGridState()
+        val registerGrid = rememberLazyStaggeredGridState()
         val limitsScroll = rememberScrollState()
         val slotsScroll = rememberScrollState()
         val configScroll = rememberScrollState()
@@ -924,6 +1007,21 @@ class MainActivity : ComponentActivity() {
             }
         }
         BackHandler { if (!locked) { if (activePage == 6) leaveDetail() else navigate(if (activePage == 0) 6 else 0) } }
+        val navigationDots: @Composable () -> Unit = {
+            Row(Modifier, horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically) {
+                pages.forEach { page ->
+                    val current = page == pages[pager.currentPage % count]
+                    Box(Modifier.size(width = 32.dp, height = 28.dp)
+                        .semantics { contentDescription = pageNames[page]; this.selected = current }
+                        .clickable { navigate(page) }, contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(if (current) 10.dp else 7.dp).background(
+                            if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
+                            CircleShape))
+                    }
+                }
+            }
+        }
         Column(modifier.fillMaxSize()) {
             Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box {
@@ -937,27 +1035,16 @@ class MainActivity : ComponentActivity() {
                     }
                 }
                 Text(pageNames[activePage], modifier = Modifier.weight(1f), style = MaterialTheme.typography.titleMedium)
+                if (compact) navigationDots()
                 if (activePage != 6) Button(enabled = !busy, onClick = { if (locked) return@Button; if (showLimits) startLimits() else if (showAccessories) startAccessory { reloadAccessories() } else if (showSlots) startSlot() else if (showConfig) startConfig() else if (showRegisters || snapshot == null) startFull() else refreshDashboard() }) { Text("Reload") }
             }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center,
-                verticalAlignment = Alignment.CenterVertically) {
-                pages.forEach { page ->
-                    val current = page == pages[pager.currentPage % count]
-                    Box(Modifier.size(width = 32.dp, height = 28.dp)
-                        .semantics { contentDescription = pageNames[page]; this.selected = current }
-                        .clickable { navigate(page) }, contentAlignment = Alignment.Center) {
-                        Box(Modifier.size(if (current) 10.dp else 7.dp).background(
-                            if (current) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.45f),
-                            CircleShape))
-                    }
-                }
-            }
+            if (!compact) Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) { navigationDots() }
             HorizontalPager(state = pager, modifier = Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = !busy && !expertOpen && !showLiveDiagnosis && editDevice == null && deleteDevice == null && !menuOpen) { index ->
                 val page = pages[index % count]
                 val active = index == pager.settledPage && !moving
                 if (page == 6) SavedScreen(Modifier.fillMaxSize())
                 else DetailScreen(device, page, active, Modifier.fillMaxSize(),
-                    dashboardScroll, registerScroll, limitsScroll, slotsScroll, configScroll, accessoriesScroll)
+                    dashboardScroll, registerScroll, limitsScroll, slotsScroll, configScroll, accessoriesScroll, dashboardGrid, registerGrid)
             }
         }
     }
@@ -965,7 +1052,8 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun DetailScreen(device: BleDevice, page: Int, active: Boolean, modifier: Modifier,
         dashboardScroll: LazyListState, registerScroll: LazyListState, limitsScroll: ScrollState,
-        slotsScroll: ScrollState, configScroll: ScrollState, accessoriesScroll: ScrollState) {
+        slotsScroll: ScrollState, configScroll: ScrollState, accessoriesScroll: ScrollState,
+        dashboardGrid: LazyStaggeredGridState, registerGrid: LazyStaggeredGridState) {
         val busy = this.busy
         val showDashboard = page == 0
         val showLimits = page == 1
@@ -973,11 +1061,8 @@ class MainActivity : ComponentActivity() {
         val showConfig = page == 3
         val showAccessories = page == 4
         val showRegisters = page == 5
-        Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(device.name, style = MaterialTheme.typography.titleMedium)
-            Text(DeviceProfile.name(deviceType), style = MaterialTheme.typography.bodySmall)
-            if (showDashboard) Text("Firmware: ${firmware ?: "–"}", style = MaterialTheme.typography.bodySmall)
-            Text(if (connectionStatus == "Getrennt") "BLE lokal freigegeben" else connectionStatus, style = MaterialTheme.typography.bodySmall)
+        val compact = compactLandscape()
+        Column(modifier.fillMaxSize().padding(horizontal = 16.dp, vertical = if (compact) 4.dp else 16.dp), verticalArrangement = Arrangement.spacedBy(if (compact) 2.dp else 4.dp)) {
             val operation = when {
                 fullBusy -> loadMessage
                 limitBusy || showLimits -> limitMessage
@@ -988,7 +1073,23 @@ class MainActivity : ComponentActivity() {
                 showRegisters -> loadMessage
                 else -> dashboardMessage.ifEmpty { loadMessage }
             }
-            Text(operation.ifEmpty { "Bereit" })
+            if (compact) {
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Text(device.name, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(DeviceProfile.name(deviceType), style = MaterialTheme.typography.bodySmall)
+                    if (showDashboard) Text("Firmware: ${firmware ?: "–"}", style = MaterialTheme.typography.bodySmall)
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Text(if (connectionStatus == "Getrennt") "BLE lokal freigegeben" else connectionStatus, style = MaterialTheme.typography.bodySmall)
+                    Text(operation.ifEmpty { "Bereit" }, Modifier.weight(1f), style = MaterialTheme.typography.bodySmall)
+                }
+            } else {
+            Text(device.name, style = MaterialTheme.typography.titleMedium)
+            Text(DeviceProfile.name(deviceType), style = MaterialTheme.typography.bodySmall)
+            if (showDashboard) Text("Firmware: ${firmware ?: "–"}", style = MaterialTheme.typography.bodySmall)
+            Text(if (connectionStatus == "Getrennt") "BLE lokal freigegeben" else connectionStatus, style = MaterialTheme.typography.bodySmall)
+                Text(operation.ifEmpty { "Bereit" })
+            }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (active && showLiveDiagnosis) AlertDialog(
                 onDismissRequest = { showLiveDiagnosis = false },
@@ -1010,32 +1111,38 @@ class MainActivity : ComponentActivity() {
             } else if (showConfig) {
                 ConfigScreen(Modifier.weight(1f), configScroll)
             } else if (showDashboard) {
-                Text("Aktualisieren")
-                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                if (!compact) Text("Aktualisieren")
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (compact) Text("Aktualisieren", style = MaterialTheme.typography.bodySmall)
                     for (mode in 0..2) FilterChip(selected = if (!liveRunning) mode == 0 else mode == if (intermittent) 1 else 2, enabled = !busy && supportedProfile, onClick = {
                         if (!active || navigationMoving) return@FilterChip
                         stopLive(); if (mode != 0) { intermittent = mode == 1; interval = 10; liveRunning = true; refreshDashboard() }
-                    }, modifier = Modifier.height(60.dp), label = {
-                        if (mode == 2) Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    }, modifier = if (compact) Modifier else Modifier.height(60.dp), label = {
+                        if (mode == 2 && compact) Text("10 Sek. · BLE dauerhaft")
+                        else if (mode == 2) Column(horizontalAlignment = Alignment.CenterHorizontally) {
                             Text("10 Sek.")
                             Text("BLE Dauerverbindung", style = MaterialTheme.typography.labelSmall)
                         } else Text(if (mode == 0) "Aus" else "10 Sek.")
                     })
                 }
                 if (deviceType == 72) {
-                    NexaDashboard(snapshot, lastDuration, dashboardBusy, interval, {}, {}, liveRunning, Modifier.weight(1f).fillMaxWidth(), dashboardScroll)
+                    NexaDashboard(snapshot, lastDuration, dashboardBusy, interval, {}, {}, liveRunning, Modifier.weight(1f).fillMaxWidth(), dashboardScroll, dashboardGrid)
                 } else if (deviceType == 61) {
-                    Dashboard(snapshot, lastDuration, dashboardBusy, interval, {}, {}, liveRunning, Modifier.weight(1f).fillMaxWidth(), dashboardScroll)
+                    Dashboard(snapshot, lastDuration, dashboardBusy, interval, {}, {}, liveRunning, Modifier.weight(1f).fillMaxWidth(), dashboardScroll, dashboardGrid)
                 } else {
                     Text("Kein Dashboard für ${DeviceProfile.name(deviceType)}")
                 }
             } else if (showRegisters) {
                 if (active && expertOpen) RawRegisterDialog(expertBusy, expertResult, expertMessage, { request -> startExpert(request) }, { request, data -> startExpert(request, data) }, { expertOpen = false; expertResult = null; expertMessage = "" })
+                val registerActions: @Composable () -> Unit = {
                 OutlinedButton(enabled = !busy, onClick = { if (active && !navigationMoving) expertOpen = true }) { Text("Freier Registerzugriff") }
                 Text("Letzte Abfrage: ${registerLastRead ?: "–"}")
                 OutlinedButton(enabled = registerRows.isNotEmpty(), onClick = {
                     getSystemService(android.content.ClipboardManager::class.java)?.setPrimaryClip(android.content.ClipData.newPlainText("Growatt Register", device.name + "\n" + device.address + "\n" + registerRows.joinToString("\n\n")))
                 }) { Text("Registerwerte kopieren") }
+                }
+                if (compact) Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) { registerActions() }
+                else registerActions()
                 val definitions = registerReader?.entries.orEmpty()
                 val infoProfile = DeviceProfile.suffix(deviceType)
                 val registerInfo = remember(infoProfile) { loadRegisterInfo(this@MainActivity, infoProfile) }
@@ -1063,8 +1170,7 @@ class MainActivity : ComponentActivity() {
                     flush()
                     result.toList()
                 }
-                LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = registerScroll, verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                    items(segments, key = { it.first() }) { segment ->
+                val segmentCard: @Composable (List<Int>) -> Unit = { segment ->
                         Card(
                             modifier = Modifier.fillMaxWidth(),
                             colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -1110,16 +1216,27 @@ class MainActivity : ComponentActivity() {
                                 }
                             }
                         }
+                }
+                if (compact) {
+                    LazyVerticalStaggeredGrid(columns = StaggeredGridCells.Fixed(2), modifier = Modifier.weight(1f).fillMaxWidth(), state = registerGrid, horizontalArrangement = Arrangement.spacedBy(10.dp), verticalItemSpacing = 12.dp) {
+                        items(segments, key = { it.first() }) { segment -> segmentCard(segment) }
+                    }
+                } else {
+                    LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = registerScroll, verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(segments, key = { it.first() }) { segment -> segmentCard(segment) }
                     }
                 }
             } else {
-            Text("GATT-Diagnose", style = MaterialTheme.typography.titleMedium)
+            AdaptivePair(first = {
+Text("GATT-Diagnose", style = MaterialTheme.typography.titleMedium)
             Text("Authentifizierung und lesende Geräteabfrage.")
-            OutlinedButton(onClick = {
+            }, second = {
+OutlinedButton(onClick = {
                 val clipboard = getSystemService(android.content.ClipboardManager::class.java)
                 clipboard?.setPrimaryClip(android.content.ClipData.newPlainText("Growatt Diagnose", messages.joinToString("\n")))
             }) { Text("Diagnose kopieren") }
-            SelectionContainer(modifier = Modifier.weight(1f)) {
+            })
+        SelectionContainer(modifier = Modifier.weight(1f)) {
                 LazyColumn(modifier = Modifier.fillMaxSize(), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(messages) { message -> Text(message, style = MaterialTheme.typography.bodySmall) }
                 }
@@ -1157,21 +1274,27 @@ class MainActivity : ComponentActivity() {
             Text("WLAN und MQTT", style = MaterialTheme.typography.titleLarge)
 
             Text("Letzte Abfrage: ${configLastRead ?: "–"}")
-            Text("WLAN", style = MaterialTheme.typography.titleMedium)
+            AdaptivePair(first = {
+Text("WLAN", style = MaterialTheme.typography.titleMedium)
             ConfigField(actual[0x38] ?: "Nicht gelesen", available) { first = actual[0x38].orEmpty(); second = ""; visible = false; edit = 1 }
             ConfigStatus("WLAN-Status: ${actual[0x37] ?: "–"}", actual[0x37]?.trim()?.toIntOrNull() == 0)
-            Text("MQTT", style = MaterialTheme.typography.titleMedium)
+            }, second = {
+Text("MQTT", style = MaterialTheme.typography.titleMedium)
             ConfigField("${actual[0x11] ?: "–"}:${actual[0x12] ?: "–"}", available) { first = actual[0x11].orEmpty(); second = actual[0x12].orEmpty(); edit = 2 }
             ConfigStatus("Aktiver Server: ${actual[0x13] ?: "–"} · Status: ${actual[0x3c] ?: "–"}", actual[0x3c]?.trim()?.toIntOrNull() == 16)
-            Button(enabled = available, onClick = { credentialMenu = true }, modifier = Modifier.fillMaxWidth()) {
+            })
+        AdaptivePair(first = {
+Button(enabled = available, onClick = { credentialMenu = true }, modifier = Modifier.fillMaxWidth()) {
                 Column(horizontalAlignment = Alignment.CenterHorizontally) {
                     Text("Zugangsdaten")
                     Text("WLAN + MQTT", style = MaterialTheme.typography.labelMedium)
                 }
             }
-            OutlinedButton(enabled = available, onClick = { restartConfirm = true }, modifier = Modifier.fillMaxWidth()) {
+            }, second = {
+OutlinedButton(enabled = available, onClick = { restartConfirm = true }, modifier = Modifier.fillMaxWidth()) {
                 Text("Datenlogger neu starten")
-            }
+            }})
+        
         }
         if (restartConfirm) {
             AlertDialog(onDismissRequest = { restartConfirm = false }, title = { Text("Datenlogger neu starten?") }, text = { Text("Ziel: ${selected?.name}. BLE, WLAN und MQTT können vorübergehend unterbrochen werden. Der Neustart selbst kann nicht direkt bestätigt werden.") }, confirmButton = { TextButton(enabled = available, onClick = { restartConfirm = false; startConfig(mapOf(0x20 to "1")) }) { Text("Neu starten") } }, dismissButton = { TextButton(onClick = { restartConfirm = false }) { Text("Abbrechen") } })

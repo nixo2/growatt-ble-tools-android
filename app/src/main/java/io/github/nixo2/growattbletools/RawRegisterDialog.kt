@@ -48,9 +48,11 @@ internal fun RawRegisterDialog(busy: Boolean, result: RawResult?, message: Strin
         else input.toByteArray(Charsets.UTF_8)
     } else tokens.map { number(it, hex) }.takeIf { it.size == n && it.all { v -> v != null && v in 0..65535 } }?.flatMap { listOf((it!! shr 8).toByte(), it.toByte()) }?.toByteArray()
     val canWrite = request != null && kind != "I" && data != null && (if (kind == "C") data.size <= 128 else request.count <= 5)
-    AlertDialog(onDismissRequest = { if (!busy) close() }, title = { Text("Freier Registerzugriff") },
+    val wide = wideLayout()
+    AlertDialog(properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = !wide), modifier = if (wide) Modifier.fillMaxWidth(0.9f) else Modifier, onDismissRequest = { if (!busy) close() }, title = { Text("Freier Registerzugriff") },
         text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            AdaptivePair(first = {
+Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 for (k in listOf("I", "H", "C")) FilterChip(selected = kind == k, enabled = !busy, onClick = { kind = k; prefs.edit().putString("kind", k).apply(); input = ""; hex = false }, label = { Text(k) })
             }
             OutlinedTextField(address, { addresses[kind] = it; prefs.edit().putString("address_$kind", it).apply() }, enabled = !busy, label = { Text("Adresse (dezimal / 0xHEX)") }, singleLine = true)
@@ -62,7 +64,8 @@ internal fun RawRegisterDialog(busy: Boolean, result: RawResult?, message: Strin
                 Text("Rohwert HEX: ${GrowattProtocol.hex(current)}")
                 if (kind == "C") Text("UTF-8: ${current.toString(Charsets.UTF_8)}") else Text("Dezimal: ${words?.joinToString(" ")}")
             } }
-            if (kind != "I") {
+            }, second = {
+if (kind != "I") {
                 HorizontalDivider()
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     FilterChip(selected = !hex, enabled = !busy, onClick = { hex = false; input = "" }, label = { Text(if (kind == "C") "Text" else "Dezimal") })
@@ -71,7 +74,8 @@ internal fun RawRegisterDialog(busy: Boolean, result: RawResult?, message: Strin
                 OutlinedTextField(input, { input = it }, enabled = !busy, label = { Text(if (kind == "C") "Neuer Wert (max. 128 Bytes)" else "Neue Werte (max. 5 Wörter)") })
                 Text(if (kind == "C") "HEX: einzelne Bytes, z. B. 01 FF. C-Register können Zugangsdaten enthalten." else "Werte durch Leerzeichen trennen. FC16.", style = MaterialTheme.typography.bodySmall)
                 Button(enabled = !busy && canWrite, onClick = { confirm = true }) { Text("Schreiben") }
-            } else Text("Input-Register sind nur lesbar.")
+            } else Text("Input-Register sind nur lesbar.")})
+        
         } }, confirmButton = { TextButton(enabled = !busy, onClick = close) { Text("Schließen") } })
     if (confirm && request != null && data != null) AlertDialog(onDismissRequest = { confirm = false }, title = { Text("${request.kind}${request.address} schreiben?") },
         text = { Text("Alt (HEX): ${current?.let { GrowattProtocol.hex(it) } ?: "nicht gelesen"}\nNeu (HEX): ${GrowattProtocol.hex(data)}\n\nUnbekannte Register können die Gerätefunktion verändern. Nach dem Schreiben Gerätedaten per Reload aktualisieren.") },

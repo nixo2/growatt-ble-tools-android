@@ -38,12 +38,17 @@ internal fun LimitsScreen(values: Map<Int,Int>, busy: Boolean, nexa: Boolean, me
         Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) { Text(title, style = MaterialTheme.typography.titleMedium); content() } }
     }
     Column(modifier.fillMaxWidth().verticalScroll(scrollState), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        if (!nexa) { Text("Konfigurierte Betriebsparameter"); Field(250); Field(251); Field(power) }
+        if (!nexa) { Text("Konfigurierte Betriebsparameter"); AdaptivePair(first = { Field(250); Field(251) }, second = { Field(power) }) }
         else {
-            Group("Akkugrenzen") { Field(250); Field(251) }
-            Group("Leistungssteuerung") { Field(power); Field(325); Field(326) }
-            Group("Einspeisebegrenzung") { Text("Smart-Meter: ${when(meter) { 0 -> "nicht verbunden"; 1 -> "verbunden"; else -> "—" }}"); Field(323); Field(324) }
-            Group("Betriebsbereitschaft") { Field(304); Field(305); Field(327); Text("Off-Grid-Status: ${state(values[18])}") }
+            AdaptiveFourGroups(spacing = 12.dp, first = {
+Group("Akkugrenzen") { Field(250); Field(251) }
+            }, second = {
+Group("Leistungssteuerung") { Field(power); Field(325); Field(326) }
+            }, third = {
+Group("Einspeisebegrenzung") { Text("Smart-Meter: ${when(meter) { 0 -> "nicht verbunden"; 1 -> "verbunden"; else -> "—" }}"); Field(323); Field(324) }
+            }, fourth = {
+Group("Betriebsbereitschaft") { Field(304); Field(305); Field(327); Text("Off-Grid-Status: ${state(values[18])}") }})
+        
         }
         Text("Änderungen werden geschrieben und anschließend zurückgelesen. Fehlende Werte bitte über Reload laden.")
     }

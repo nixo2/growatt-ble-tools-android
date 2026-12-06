@@ -35,7 +35,8 @@ internal fun TimeslotScreen(number: Int, values: List<Int>?, busy: Boolean, mess
             Button(enabled = !busy && number<9,onClick={select(number+1)}) { Text("›") }
         }
         if(message.isNotEmpty()) Text(message)
-        if(values==null) Text("Keine Werte geladen. Bitte Reload verwenden.") else {
+        AdaptivePair(first = {
+if(values==null) Text("Keine Werte geladen. Bitte Reload verwenden.") else {
             Card(onClick={edit=true},enabled=!busy,modifier=Modifier.fillMaxWidth(),colors=CardDefaults.cardColors(containerColor=MaterialTheme.colorScheme.primaryContainer)) {
                 Column(Modifier.padding(20.dp),verticalArrangement=Arrangement.spacedBy(14.dp)) {
                     Text("${clock(values[0])} – ${clock(values[1])}",style=MaterialTheme.typography.headlineMedium)
@@ -46,14 +47,16 @@ internal fun TimeslotScreen(number: Int, values: List<Int>?, busy: Boolean, mess
                 }
             }
         }
-        HorizontalDivider()
+        }, second = {
+if (!wideLayout()) HorizontalDivider()
         Button(onClick = { confirmClock = true }, enabled = !busy, modifier = Modifier.fillMaxWidth()) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text("Systemzeit")
                 Text(systemClock?.device?.format(deviceTimeFormat) ?: "Nicht gelesen")
             }
         }
-        Text(systemClock?.let { "Abweichung zur Smartphone-Uhr: %+d Sek. (bei Abfrage)".format(it.offsetSeconds) } ?: "Abweichung: –")
+        Text(systemClock?.let { "Abweichung zur Smartphone-Uhr: %+d Sek. (bei Abfrage)".format(it.offsetSeconds) } ?: "Abweichung: –")})
+        
     }
     if (confirmClock) AlertDialog(onDismissRequest = { confirmClock = false }, title = { Text("Systemzeit synchronisieren?") },
         text = { Text("Die lokale Smartphone-Zeit wird in H45–H50 geschrieben und anschließend zurückgelesen.") },
@@ -63,13 +66,16 @@ internal fun TimeslotScreen(number: Int, values: List<Int>?, busy: Boolean, mess
         var start by remember { mutableStateOf(clock(values[0])) }; var end by remember { mutableStateOf(clock(values[1])) }
         var mode by remember { mutableStateOf(values[2]) }; var power by remember { mutableStateOf(values[3].toString()) }; var active by remember { mutableStateOf(values[4]) }
         val a=parseClock(start); val b=parseClock(end); val w=power.toIntOrNull()
-        AlertDialog(onDismissRequest={edit=false},title={Text("Timeslot $number bearbeiten")},text={
+        AlertDialog(properties = androidx.compose.ui.window.DialogProperties(usePlatformDefaultWidth = !wideLayout()), modifier = if (wideLayout()) Modifier.fillMaxWidth(0.9f) else Modifier, onDismissRequest={edit=false},title={Text("Timeslot $number bearbeiten")},text={
             Column(Modifier.verticalScroll(rememberScrollState()),verticalArrangement=Arrangement.spacedBy(8.dp)) {
+                AdaptivePair(first = {
                 OutlinedTextField(start,{start=it},label={Text("Startzeit (HH:MM)")},singleLine=true)
                 OutlinedTextField(end,{end=it},label={Text("Endzeit (HH:MM)")},singleLine=true)
+                }, second = {
                 modes.forEachIndexed { i,label -> Row(verticalAlignment=Alignment.CenterVertically) { RadioButton(selected=mode==i,onClick={mode=i}); Text(label) } }
                 OutlinedTextField(power,{power=it},label={Text("Ausgangsleistung (W)")},singleLine=true)
                 Row(verticalAlignment=Alignment.CenterVertically) { Text("Aktiviert",Modifier.weight(1f)); Switch(checked=active==1,onCheckedChange={active=if(it) 1 else 0}) }
+                })
                 Text("Alle fünf Register werden gemeinsam geschrieben und anschließend zurückgelesen.")
                 OutlinedButton(onClick={confirmDelete=true}, enabled=!busy, modifier=Modifier.fillMaxWidth(), colors=ButtonDefaults.outlinedButtonColors(contentColor=MaterialTheme.colorScheme.error)) { Text("Löschen") }
             }
