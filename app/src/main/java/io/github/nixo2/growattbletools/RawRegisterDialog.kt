@@ -7,6 +7,8 @@ import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import android.content.Context
 import androidx.compose.ui.unit.dp
 import io.github.nixo2.growattbletools.ble.GrowattProtocol
 
@@ -21,9 +23,17 @@ private fun number(s: String, hex: Boolean = false): Int? {
 @Composable
 internal fun RawRegisterDialog(busy: Boolean, result: RawResult?, message: String,
     read: (RawRequest) -> Unit, write: (RawRequest, ByteArray) -> Unit, close: () -> Unit) {
-    var kind by remember { mutableStateOf("H") }
-    var address by remember { mutableStateOf("250") }
-    var count by remember { mutableStateOf("1") }
+    val context = LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("raw_register_access", Context.MODE_PRIVATE) }
+    var kind by remember { mutableStateOf(prefs.getString("kind", "H")?.takeIf { it in listOf("I", "H", "C") } ?: "H") }
+    val addresses = remember { mutableStateMapOf<String, String>().apply {
+        for (k in listOf("I", "H", "C")) put(k, prefs.getString("address_$k", "250") ?: "250")
+    } }
+    val counts = remember { mutableStateMapOf<String, String>().apply {
+        for (k in listOf("I", "H")) put(k, prefs.getString("count_$k", "1") ?: "1")
+    } }
+    val address = addresses.getValue(kind)
+    val count = if (kind == "C") "1" else counts.getValue(kind)
     var hex by remember { mutableStateOf(false) }
     var input by remember { mutableStateOf("") }
     var confirm by remember { mutableStateOf(false) }
@@ -41,10 +51,10 @@ internal fun RawRegisterDialog(busy: Boolean, result: RawResult?, message: Strin
     AlertDialog(onDismissRequest = { if (!busy) close() }, title = { Text("Freier Registerzugriff") },
         text = { Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                for (k in listOf("I", "H", "C")) FilterChip(selected = kind == k, enabled = !busy, onClick = { kind = k; input = ""; hex = false }, label = { Text(k) })
+                for (k in listOf("I", "H", "C")) FilterChip(selected = kind == k, enabled = !busy, onClick = { kind = k; prefs.edit().putString("kind", k).apply(); input = ""; hex = false }, label = { Text(k) })
             }
-            OutlinedTextField(address, { address = it }, enabled = !busy, label = { Text("Adresse (dezimal / 0xHEX)") }, singleLine = true)
-            if (kind != "C") OutlinedTextField(count, { count = it }, enabled = !busy, label = { Text("Anzahl (1–16)") }, singleLine = true)
+            OutlinedTextField(address, { addresses[kind] = it; prefs.edit().putString("address_$kind", it).apply() }, enabled = !busy, label = { Text("Adresse (dezimal / 0xHEX)") }, singleLine = true)
+            if (kind != "C") OutlinedTextField(count, { counts[kind] = it; prefs.edit().putString("count_$kind", it).apply() }, enabled = !busy, label = { Text("Anzahl (1–16)") }, singleLine = true)
             Button(enabled = !busy && request != null, onClick = { read(request!!) }) { Text("Lesen") }
             if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
             if (message.isNotEmpty()) Text(message)
