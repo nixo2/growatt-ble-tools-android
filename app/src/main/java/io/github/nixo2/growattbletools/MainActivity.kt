@@ -543,6 +543,28 @@ class MainActivity : ComponentActivity() {
         loadMessage = if (ok) "Abfrage abgeschlossen" else "Abfrage unterbrochen · Reload möglich"
         connection.close()
     }
+    private fun completeDeviceIdentity(code: Int? = null) {
+        val current = selected ?: return
+        val index = saved.indexOfFirst { it.address == current.address }
+        if (index < 0) return
+        val old = saved[index]
+        val serial = connection.deviceSerial
+        var name = old.name
+        if (serial != null && serial.matches(Regex("[A-Za-z0-9]{16}")) && !name.contains(serial)) {
+            val advertised = devices[current.address]?.name
+            val shortName = advertised?.takeIf { it.length == 12 && serial.endsWith(it) } ?: serial.takeLast(12)
+            if (name.contains(shortName)) name = name.replaceFirst(shortName, serial)
+        }
+        val updated = old.copy(name = name, deviceType = code ?: old.deviceType)
+        if (updated != old) {
+            saved[index] = updated
+            persist()
+            if (name != old.name) {
+                selected = current.copy(name = name)
+                appendLog("Geräteverwaltung: Seriennummer vervollständigt: ${old.name} → $name")
+            }
+        }
+    }
     private fun readFull() {
         fullReading = true
         if (deviceType == null) {
@@ -554,14 +576,13 @@ class MainActivity : ComponentActivity() {
                         finishFull(false); loadMessage = "Gerätetyp nicht ermittelt · Reload möglich"
                     } else {
                         deviceType = code
-                        val index = saved.indexOfFirst { it.address == selected?.address }
-                        if (index >= 0) { saved[index] = saved[index].copy(deviceType = code); persist() }
+                        completeDeviceIdentity(code)
                         appendLog("C13: $code · ${DeviceProfile.name(code)}")
                         readProfile()
                     }
                 }
             } catch (_: Exception) { finishFull(false) }
-        } else readProfile()
+        } else { completeDeviceIdentity(); readProfile() }
     }
     private fun readProfile() {
         val profile = DeviceProfile.suffix(deviceType)
@@ -820,8 +841,7 @@ class MainActivity : ComponentActivity() {
     private fun ScannerScreen(modifier: Modifier = Modifier) {
         BackHandler { scanner.stop(); scanning = false; scanView = false }
         var showAll by remember { mutableStateOf(false) }
-        val visible = devices.values.filter { showAll || it.isNoah }.sortedWith(
-            compareByDescending<BleDevice> { it.isNoah }.thenByDescending { it.rssi }.thenBy { it.address })
+        val visible = devices.values.filter { showAll || it.isNoah }.sortedBy { it.address }
         Column(modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("Growatt BLE Tools", style = MaterialTheme.typography.headlineSmall)
             TextButton(onClick = { scanner.stop(); scanning = false; scanView = false }) { Text("‹ Meine Geräte") }
@@ -844,7 +864,12 @@ class MainActivity : ComponentActivity() {
                         openDevice(device.copy(name = saved.first { it.address == device.address }.name))
                     }, enabled = device.isNoah, modifier = Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(device.name, style = MaterialTheme.typography.titleMedium)
+                            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                Text(device.name, style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+                                if (saved.any { it.address == device.address }) {
+                                    Text("✓ Gespeichert", color = Color(0xFF2E7D32), style = MaterialTheme.typography.bodyMedium)
+                                }
+                            }
                             Text(device.address)
                             Text("${device.rssi} dBm · ${if (device.isNoah) "NOAH-Service erkannt" else "Anderes BLE-Gerät"}")
                         }

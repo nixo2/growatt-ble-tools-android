@@ -23,6 +23,8 @@ class BleConnection(context: Context, private val status: (String) -> Unit, priv
     }
     private var privateSession = false
     fun redactConfiguration() { privateSession = true }
+    internal var deviceSerial: String? = null
+        private set
     private var ready = false
     internal fun readRegister(frame: ByteArray, func: Int, done: (GrowattProtocol.Reply) -> Unit) {
         check(ready && expected == 0) { "Nicht bereit" }
@@ -62,6 +64,7 @@ class BleConnection(context: Context, private val status: (String) -> Unit, priv
     }
     fun close() {
         cancelTimeout()
+        deviceSerial = null
         ready = false; restartCallback = null; registerCallback = null; receiver.clear(); expected = 0; reply = null; writeDone = false; mtuSize = 23
         val old = gatt
         gatt = null
@@ -178,6 +181,7 @@ class BleConnection(context: Context, private val status: (String) -> Unit, priv
                 val value = r.values[id]
                 log("$name: ${value?.toString(Charsets.UTF_8) ?: "Nicht geliefert"}")
             }
+            deviceSerial = r.values[8]?.toString(Charsets.US_ASCII)?.trim(' ', '\u0000', '\r', '\n', '\t')
             ready = true
             status("Verbunden – Authentifiziert")
         }
