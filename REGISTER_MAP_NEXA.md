@@ -81,6 +81,34 @@ Modbus requests are carried by Growatt function 0x17. Register addresses are use
 | I118 | Battery current | Raw × 0.1 − 3000 | A |
 | I119–120 | Firmware version components | Combined with C21; see below | — |
 
+### Smart Meter Regulation Status (I6)
+
+Although I6 is commonly referred to as `meter_connected`, practical testing revealed that this register does not simply indicate whether a smart meter is connected.
+
+Its value depends on the access mode configured during smart meter pairing via C122.
+
+| Access parameter | Operating mode | I6 | Measurement data available |
+|---|---|---:|---|
+| `access,0` | Measurement and regulation | 1 | Yes |
+| `access,1` | Measurement only | 0 | Yes |
+| — | No smart meter connected | 0 | No |
+
+When a smart meter is paired in measurement-only mode (`access,1`), I6 remains at 0 even though the device is successfully connected and continues to provide valid measurement data through H311.
+
+Consequently, I6 should be interpreted as an indicator of available smart meter-based power regulation rather than general smart meter connectivity.
+A suitable, paired sensor is all that is required for this. Even in unregulated operating modes.
+
+#### Implementation Notes
+
+- Do not use I6 as the sole indicator of smart meter connectivity.
+- Do not conditionally skip reading H311 based on I6.
+- An I6 value of 0 does not necessarily indicate a disconnected or malfunctioning smart meter.
+- Use C122 to obtain information about paired devices.
+
+The distinction between measurement-only mode and measurement-and-regulation mode was experimentally verified during the development of Growatt BLE Tools.
+
+The exact internal semantics of I6 have not been confirmed by the manufacturer.
+
 ### 2.1 Decoding notes
 
 - Energy counters I71–78 are unsigned 32-bit values: `((high_word & 0xFFFF) << 16) | (low_word & 0xFFFF)`, multiplied by 0.1 kWh. The lower register address holds the high word. I79, I80 and I82 are single-word counters in the current definition.
