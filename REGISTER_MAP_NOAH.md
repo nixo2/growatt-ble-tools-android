@@ -48,7 +48,7 @@ Write support depends on the individual register.
 | I71–72 | Daily PV energy | UINT32 × 0.1 | kWh |
 | I73–74 | Monthly PV energy | UINT32 × 0.1 | kWh |
 | I75–76 | Yearly PV energy | UINT32 × 0.1 | kWh |
-| I77–78 | Output energy | UINT32 × 0.1 | kWh |
+| I77–78 | Total PV energy | UINT32 × 0.1 | kWh |
 | I90 | Charge limit | Raw | % |
 | I91 | Discharge limit | Raw | % |
 | I92 | PV1 voltage | Raw × 0.01 | V |
