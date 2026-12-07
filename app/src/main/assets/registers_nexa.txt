@@ -53,7 +53,7 @@ Register|Bezeichnung|Faktor|Einheit|Registertyp
 71-72|PV-Energie heute|UINT32 0.1|kWh|I
 73-74|PV-Energie Monat|UINT32 0.1|kWh|I
 75-76|PV-Energie Jahr|UINT32 0.1|kWh|I
-77-78|Abgegebene Energie|UINT32 0.1|kWh|I
+77-78|PV-Energie Gesamt|UINT32 0.1|kWh|I
 79|Akkuentladung Heute|0.1|kWh|I
 80|Akkuladung Heute|0.1|kWh|I
 82|AC Ausgang heute|0.1|kWh|I

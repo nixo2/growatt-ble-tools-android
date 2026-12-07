@@ -63,7 +63,7 @@ internal fun Dashboard(snapshot: DashboardReader.Snapshot?, lastDuration: Long?,
         Card(Modifier.fillMaxWidth()) { Column(Modifier.padding(16.dp)) {
             Text("PV-Ertrag",style=MaterialTheme.typography.titleMedium)
             Text("Heute: ${energy(72)} · Monat: ${energy(74)}")
-            Text("Jahr: ${energy(76)} · Abgegeben: ${energy(78)}")
+            Text("Jahr: ${energy(76)} · Gesamt: ${energy(78)}")
         } }
     }
     val card3: @Composable () -> Unit = {
