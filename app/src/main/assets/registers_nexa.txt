@@ -82,6 +82,7 @@ Register|Bezeichnung|Faktor|Einheit|Registertyp
 18|MQTT-Port|ASCII||C
 55|Verbindung Router|ASCII|0 OK|C
 60|Verbindung Server|ASCII|16 OK|C
+76|WLAN Signal|ASCII|dBm|C
 **LEER**
 
 **---**

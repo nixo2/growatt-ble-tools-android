@@ -93,7 +93,7 @@ internal class RegisterReader(context: Context, private val connection: BleConne
         return "${a and 255}.${b shr 8}.${b and 255}.$c"
     }
     fun slotOne(): List<Int>? = (254..258).map { words["H" to it] }.let { if (it.all { v -> v != null }) it.filterNotNull() else null }
-    fun configuration(): Map<Int,String> = config.filterKeys { it in listOf(0x11,0x12,0x13,0x38,0x37,0x3c) }.mapValues { it.value.toString(Charsets.UTF_8).trim('\u0000') }
+    fun configuration(): Map<Int,String> = config.filterKeys { it in listOf(0x11,0x12,0x13,0x38,0x37,0x3c,0x4c) }.mapValues { it.value.toString(Charsets.UTF_8).trim('\u0000') }
     fun snapshot(time: Long) = DashboardReader.Snapshot(words.filterKeys { it.first == "I" }.mapKeys { it.key.second }, configuration(), time, accessoryHolding())
     private fun legend(value:String, unit:String):String {
         val parts=unit.split(',').map { Regex("(\\d+)\\s+(.+)").matchEntire(it.trim()) }

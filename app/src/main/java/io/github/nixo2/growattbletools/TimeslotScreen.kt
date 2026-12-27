@@ -20,7 +20,8 @@ private fun parseClock(s: String): Int? {
     return if(h in 0..23 && min in 0..59) (h shl 8) or min else null
 }
 @Composable
-internal fun TimeslotScreen(number: Int, values: List<Int>?, busy: Boolean, message: String, select: (Int)->Unit, write: (List<Int>)->Unit, modifier: Modifier = Modifier, scrollState: ScrollState = rememberScrollState(), systemClock: ClockSample? = null, syncClock: () -> Unit = {}) {
+internal fun TimeslotScreen(number: Int, values: List<Int>?, busy: Boolean, message: String, select: (Int)->Unit, write: (List<Int>)->Unit, modifier: Modifier = Modifier, scrollState: ScrollState = rememberScrollState(), systemClock: ClockSample? = null, syncClock: (Boolean) -> Unit = {}) {
+    var viaC31 by remember { mutableStateOf(false) }
     var confirmClock by remember { mutableStateOf(false) }
     var menu by remember { mutableStateOf(false) }
     var edit by remember(number) { mutableStateOf(false) }
@@ -59,8 +60,12 @@ if (!wideLayout()) HorizontalDivider()
         
     }
     if (confirmClock) AlertDialog(onDismissRequest = { confirmClock = false }, title = { Text("Systemzeit synchronisieren?") },
-        text = { Text("Die lokale Smartphone-Zeit wird in H45–H50 geschrieben und anschließend zurückgelesen.") },
-        confirmButton = { Button(enabled = !busy, onClick = { confirmClock = false; syncClock() }) { Text("Synchronisieren") } },
+        text = { Column {
+            Text("Die lokale Smartphone-Zeit wird geschrieben und über H45–H50 überprüft.")
+            Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(selected = !viaC31, onClick = { viaC31 = false }); Text("H45–H50 (Modbus FC16)") }
+            Row(verticalAlignment = Alignment.CenterVertically) { RadioButton(selected = viaC31, onClick = { viaC31 = true }); Text("C31 (Datum und Uhrzeit)") }
+        } },
+        confirmButton = { Button(enabled = !busy, onClick = { confirmClock = false; syncClock(viaC31) }) { Text("Synchronisieren") } },
         dismissButton = { TextButton(onClick = { confirmClock = false }) { Text("Abbrechen") } })
     if(edit && values!=null) {
         var start by remember { mutableStateOf(clock(values[0])) }; var end by remember { mutableStateOf(clock(values[1])) }

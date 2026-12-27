@@ -103,29 +103,42 @@ class MainActivity : ComponentActivity() {
                             reply.values[request.address] ?: error("Register nicht geliefert")
                         } else GrowattProtocol.words(reply.data, request.function, request.count).flatMap { listOf((it shr 8).toByte(), it.toByte()) }.toByteArray()
                     }.onFailure { appendLog("Registerzugriff: ${it.message}; Status ${reply.status}" + if (request.kind != "C") " | RTU: ${GrowattProtocol.hex(reply.data.drop(10).toByteArray())}" else "") }.getOrNull()
-                    if (data == null) finishExpert("Keine gültige Leseantwort · Ergebnis prüfen")
-                    else {
+                    val result = if (data == null) "Keine gültige Leseantwort · Ergebnis prüfen" else {
                         logRegisterValues(request, data, if (write == null) "Istwert" else "Rücklesewert")
                         expertResult = RawResult(request, data)
-                        finishExpert(if (write == null) "Register gelesen" else if (!data.contentEquals(write)) "Rücklesewert weicht ab" else if (ack) "Schreiben bestätigt" else "Wert bestätigt · Schreibantwort unklar")
+                        if (write == null) "Register gelesen" else if (!data.contentEquals(write)) "Rücklesewert weicht ab" else if (ack) "Schreiben bestätigt" else "Wert bestätigt · Schreibantwort unklar"
+                    }
+                    if (write == null) finishExpert(result)
+                    else if (request.kind == "C" && request.address == 31) {
+                        readClockAfterC31({ expertBusy && ready && foreground }) { sample ->
+                            loadMessage = if (sample == null) "Systemzeit nicht überprüfbar · Reload" else "Systemzeit aktualisiert"
+                            finishExpert(result + if (sample == null) " · Systemzeit nicht überprüfbar" else " · Systemzeit zurückgelesen")
+                        }
+                    } else {
+                        // Unknown side effects: refresh the complete register profile on this connection.
+                        expertMessage = result
+                        expertBusy = false; expertAction = null
+                        registerBlock = null; fullBusy = true; fullReading = true
+                        readFull()
                     }
                 }
             }
             appendLog("Registerzugriff: ${if (write == null) "Lesen" else "Schreiben"} ${request.kind}${request.address} (${request.count})")
             if (write == null) readBack() else {
-                // Raw writes can affect any derived view; never present old cached values as current.
-                registerRows.clear(); registerReader = null; registerLastRead = null; snapshot = null
-                systemClock = null; slots.clear(); slotsComplete = false; limits.clear(); actual = emptyMap(); configLastRead = null
-                accessoryC.clear(); accessoryH.clear(); accessoryResults = emptyList(); firmware = null
-                loadMessage = "Register geändert · Reload für aktuelle Gerätedaten"
+                // Keep the last snapshot until the write has been verified.
+                loadMessage = "Register geändert · bisherige Daten bis zur Aktualisierung"
                 expertMessage = "Register wird geschrieben …"
                 logRegisterValues(request, write, "Sollwert")
                 val frame = if (request.kind == "C") GrowattProtocol.setRaw(mapOf(request.address to write)) else GrowattProtocol.writeSlot(request.address, write.asList().chunked(2).map { ((it[0].toInt() and 255) shl 8) or (it[1].toInt() and 255) })
                 connection.readRegister(frame, if (request.kind == "C") 0x18 else 0x17) { reply ->
                     val ack = if (request.kind == "C") reply.status == 0 else GrowattProtocol.slotAck(reply.data, request.address, request.count)
                     appendLog("Registerzugriff: Schreibantwort ${if (ack) "OK" else "unklar"}, Status ${reply.status}")
-                    if (protectedRead) finishExpert(if (ack) "Schreiben bestätigt · Rücklesen gesperrt" else "Schreibantwort unklar · Rücklesen gesperrt")
-                    else readBack(ack)
+                    if (protectedRead) {
+                        expertMessage = if (ack) "Schreiben bestätigt · Rücklesen gesperrt" else "Schreibantwort unklar · Rücklesen gesperrt"
+                        expertBusy = false; expertAction = null
+                        registerBlock = null; fullBusy = true; fullReading = true
+                        readFull()
+                    } else readBack(ack)
                 }
             }
         }
@@ -219,6 +232,7 @@ class MainActivity : ComponentActivity() {
     private var slotMessage by mutableStateOf("")
     private var systemClock by mutableStateOf<ClockSample?>(null)
     private var clockWritePending = false
+    private var clockViaC31 = false
     private fun readSystemClock(done: (ClockSample?) -> Unit) {
         connection.readRegister(GrowattProtocol.modbus(3,45,6),0x17) { r ->
             val sample = runCatching {
@@ -234,6 +248,12 @@ class MainActivity : ComponentActivity() {
             done(sample)
         }
     }
+    // C31 may be acknowledged before the holding registers reflect the new clock.
+    private fun readClockAfterC31(active: () -> Boolean, done: (ClockSample?) -> Unit) {
+        timer.postDelayed({
+            if (active()) readSystemClock(done)
+        }, 1000L)
+    }
     private fun writeSystemClock() {
         val now = LocalDateTime.now()
         val values = listOf(now.year-2000, now.monthValue, now.dayOfMonth, now.hour, now.minute, now.second)
@@ -243,24 +263,31 @@ class MainActivity : ComponentActivity() {
             registerRows.clear(); registerRows.addAll(rows)
         }
         appendLog("Systemzeit H45–H50 Sollwerte: ${values.joinToString(" ")}")
-        connection.readRegister(GrowattProtocol.writeSlot(45,values),0x17) { r ->
-            val ack = GrowattProtocol.slotAck(r.data,45,6)
-            appendLog("Systemzeit FC16: ${if (ack) "OK" else "unklar"} | RTU: ${GrowattProtocol.hex(r.data.drop(10).toByteArray())}")
-            readSystemClock { sample ->
+        val viaC31 = clockViaC31
+        val text = now.format(java.time.format.DateTimeFormatter.ofPattern("uuuu-MM-dd HH:mm:ss", java.util.Locale.ROOT))
+        val frame = if (viaC31) GrowattProtocol.set(mapOf(31 to text)) else GrowattProtocol.writeSlot(45,values)
+        val method = if (viaC31) "C31" else "FC16"
+        connection.readRegister(frame, if (viaC31) 0x18 else 0x17) { r ->
+            val ack = if (viaC31) r.status == 0 else GrowattProtocol.slotAck(r.data,45,6)
+            appendLog("Systemzeit $method: ${if (ack) "OK" else "unklar"} | RTU: ${GrowattProtocol.hex(r.data.drop(10).toByteArray())}")
+            val verify: (ClockSample?) -> Unit = { sample ->
                 finishSlot(when {
                     sample == null -> "Systemzeit nicht überprüfbar · Reload"
-                    kotlin.math.abs(sample.offsetSeconds) <= 3 -> "Systemzeit stimmt mit Smartphone überein" + if (ack) " (FC16 OK)" else " (Schreibantwort unklar)"
+                    kotlin.math.abs(sample.offsetSeconds) <= 3 -> "Systemzeit stimmt mit Smartphone überein" + if (ack) " ($method OK)" else " (Schreibantwort unklar)"
                     else -> "Systemzeit weicht weiterhin ab: ${sample.offsetSeconds} Sek."
                 })
             }
+            if (viaC31) readClockAfterC31({ slotBusy && slotRunning && ready && foreground }, verify)
+            else readSystemClock(verify)
         }
     }
-    private fun startSlot(values: List<Int>? = null, sync: Boolean = false) {
+    private fun startSlot(values: List<Int>? = null, sync: Boolean = false, viaC31: Boolean = false) {
         if (busy || !foreground || !showSlots) return
         val device = selected ?: return
         if (!hasPermissions()) { slotMessage = "Bluetooth-Berechtigung fehlt. Bitte Reload."; return }
         if (values == null && !sync) slotsComplete = false
         clockWritePending = sync
+        clockViaC31 = viaC31
         slotBusy = true; slotRunning = false; slotStarting = true; slotPending = values; slotMessage = "Verbindung wird aufgebaut …"
         try { connection.connect(device.address) } finally { slotStarting = false }
         if (!connecting && !ready) finishSlot("Verbindung fehlgeschlagen.")
@@ -456,7 +483,7 @@ class MainActivity : ComponentActivity() {
     private fun configRead(expected: Map<Int,String> = emptyMap()) {
         configMessage = if (expected.isEmpty()) "Istwerte werden gelesen …" else "Sollwerte werden zurückgelesen und geprüft …"
         connection.redactConfiguration()
-        try { connection.readRegister(GrowattProtocol.query(listOf(0x11,0x12,0x13,0x38,0x37,0x3c)),0x19) { r ->
+        try { connection.readRegister(GrowattProtocol.query(listOf(0x11,0x12,0x13,0x38,0x37,0x3c,0x4c)),0x19) { r ->
             if (r.status == 0) {
                 actual = r.values.filterKeys { it != 0x39 }.mapValues { it.value.toString(Charsets.UTF_8) }
                 configLastRead = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.ROOT).format(java.util.Date())
@@ -467,7 +494,7 @@ class MainActivity : ComponentActivity() {
     }
     private fun configRestart() {
         configMessage = "Neustartbefehl wird gesendet …"
-        actual = actual.filterKeys { it !in setOf(0x13, 0x37, 0x3c) }
+        actual = actual.filterKeys { it !in setOf(0x13, 0x37, 0x3c, 0x4c) }
         configLastRead = null
         try {
             connection.restartDatalogger {
@@ -1107,7 +1134,7 @@ class MainActivity : ComponentActivity() {
             } else if (showAccessories) {
                 AccessoryScreen(accessoryC, accessoryH, accessoryResults, searchModel, accessoryBusy, "", { searchAccessories(it) }, { mac, access -> pairAccessory(mac, access) }, { entry, model -> deleteAccessory(entry, model) }, Modifier.weight(1f), accessoriesScroll)
             } else if (showSlots) {
-                TimeslotScreen(slotNumber, slots[slotNumber], slotBusy, "", { selectSlot(it) }, { startSlot(it) }, Modifier.weight(1f), slotsScroll, systemClock, { startSlot(sync = true) })
+                TimeslotScreen(slotNumber, slots[slotNumber], slotBusy, "", { selectSlot(it) }, { startSlot(it) }, Modifier.weight(1f), slotsScroll, systemClock, { viaC31 -> startSlot(sync = true, viaC31 = viaC31) })
             } else if (showConfig) {
                 ConfigScreen(Modifier.weight(1f), configScroll)
             } else if (showDashboard) {
@@ -1277,7 +1304,11 @@ OutlinedButton(onClick = {
             AdaptivePair(first = {
 Text("WLAN", style = MaterialTheme.typography.titleMedium)
             ConfigField(actual[0x38] ?: "Nicht gelesen", available) { first = actual[0x38].orEmpty(); second = ""; visible = false; edit = 1 }
-            ConfigStatus("WLAN-Status: ${actual[0x37] ?: "–"}", actual[0x37]?.trim()?.toIntOrNull() == 0)
+            Row(modifier = Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                ConfigStatus("WLAN-Status: ${actual[0x37] ?: "–"}", actual[0x37]?.trim()?.toIntOrNull() == 0)
+                val rssi = actual[0x4c]?.trim(' ', '\r', '\n', '\t', '\u0000')?.toIntOrNull()
+                Text("Signalstärke: ${rssi?.let { "$it dBm" } ?: "– dBm"}")
+            }
             }, second = {
 Text("MQTT", style = MaterialTheme.typography.titleMedium)
             ConfigField("${actual[0x11] ?: "–"}:${actual[0x12] ?: "–"}", available) { first = actual[0x11].orEmpty(); second = actual[0x12].orEmpty(); edit = 2 }
